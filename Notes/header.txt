@@ -1,0 +1,79 @@
+==Header offsets==
+
+Having established, or at least asserted, that the end of the "style index"
+is given by the value (word) at 020 in the file, let us examine other values
+at the start of the file to determine something about the structure of the
+file format.
+
+In the Conclusion file, the data from 020 to 0a0 appears in the following
+form:
+{{{
+  0000:0020 04 03 00 00 d2 07 00 00 de 07 00 00 ea 07 00 00 ....Ò...Þ...ê...
+            ^^^^^^^^^^^ ^^^^^^^^^^^ ^^^^^^^^^^^ ^^^^^^^^^^^
+     end of style index |           |           12 bytes later (0x08)
+  after the document text (0x08)    12 bytes later (0x08)
+}}}
+
+While the byte referred to a 0304 is 0x38, the bytes found at the other
+locations typically contain 0x08.
+
+The data after 0304 but before 07d2 contains the document text.
+{{{
+  0000:0030 f6 07 00 00 01 0a 00 00 0d 0a 00 00 b5 0d 00 00 ö...........µ...
+            ^^^^^^^^^^^ ^^^^^^^^^^^ ^^^^^^^^^^^
+  12 bytes later (0x08) |           |           
+           12 bytes later (0x08)    12 bytes later (0xb0)
+}}}
+
+The quantity of data between the referenced data at 0a0d and that at 0db5
+is obviously more than another 12 bytes. In fact, there appears to be a
+table of some sort at 0a1c ending before 0aa0; this is followed by some
+style definitions. We continue with:
+{{{
+  0000:0040 21 0e 00 00 de 0e 00 00 e5 16 00 00 06 00 06 00 !...Þ...å.......
+}}}
+
+The data referred to by the offsets, 0e21, 0ede and 16e5 are all within
+some sort of style definition area. The 0x00060006 word appears to be
+a missing entry since the offsets into the file continue below:
+{{{
+  0000:0050 06 00 07 00 06 00 08 00 ed 17 00 00 09 00 05 00 ........í.......
+}}}
+
+Here, the offset 17ed refers to data after what appears to be the final style
+definition. Entries in this table appear to continue up to 90::
+{{{  
+  0000:0060 09 00 06 00 08 00 01 00 0a 00 01 00 07 00 01 00 ................
+  0000:0070 06 00 02 00 09 00 08 00 09 00 07 00 09 00 03 00 ................
+  0000:0080 09 00 04 00 09 00 0f 00 00 00 00 00 00 00 00 00 ................
+  0000:0090 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ................
+}}}
+
+It is possible that the 0x00060006 value and other similar values represent
+unused entries in a heap of some sort.
+
+
+A pattern emerges for the offsets in the header::
+{{{
+ +-----------+-------------------------------------------------------------+
+ | Offset    | Contents                                                    |
+ +===========+=============================================================+
+ | 0000:0020 | offset to after the style index (before the text)           |
+ +-----------+-------------------------------------------------------------+
+ | 0000:0024 | unknown                                                     |
+ | ......... |                                                             |
+ +-----------+-------------------------------------------------------------+
+ | 0000:0038 | style definitions table                                     |
+ +-----------+-------------------------------------------------------------+
+ | 0000:003c | offsets into style definitions                              |                                                             |
+ | ......... |                                                             |
+ +-----------+-------------------------------------------------------------+
+ | 0000:0058 | other data                                                  |
+ +-----------+-------------------------------------------------------------+
+}}}
+
+Note that in the Models file, the offset at 58 refers to data later in the
+file which includes a Drawfile.
+
+
+
