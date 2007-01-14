@@ -223,8 +223,9 @@ unknown_style = Style("[unknown]", (-1, -1), -1, ())
 
 class Text:
 
-    def __init__(self, style, text, metadata, location):
+    def __init__(self, document, style, text, metadata, location):
     
+        self.document = document
         self.style = style
         self.text = text
         self.metadata = metadata
@@ -266,16 +267,22 @@ class Equation(Text):
     }
     
     command = {
-        0x06: "division", 0x87: "subscript", 0x47: "superscript",
+        0x06: "division", 0x09: "inline text",
+        0x26: "equation alignment",
+        0x87: "subscript", 0x47: "superscript",
         0xc1: "sqrt",
         0xc7: "super and subscript"
         }
     
     charmap = {
-        0xac: "&equiv;",
-        0xdb: "&nabla;",
         0x40: "&middot;",
+        0x91: "(-+)",
+        0x96: "&infin;",
+        0xac: "&equiv;",
         0xae: "&cong;",
+        0xc9: "&int;",
+        0xdb: "&nabla;",
+        0xe1: "&tilde;",
         0xee: "&rArr;",
         0xfb: "&part;"
         }
@@ -320,6 +327,10 @@ class Equation(Text):
             
             elif count == 0:
                 # A command with following arguments.
+                if char_type & 0x20:
+                    # Equation alignment flag is set.
+                    char_type = char_type & ~0x20
+                
                 if char_type == 0xc1:
                     # Square root
                     self.commands.append(self.command[char_type])
@@ -331,6 +342,23 @@ class Equation(Text):
                     self.commands.append(self.command[char_type])
                     i, (a1, a2) = self._html(i + 4, 2)
                     text.append("("+a1+"/"+a2+")")
+                
+                elif char_type == 0x09:
+                    # Inline text
+                    self.commands.append(self.command[char_type])
+                    # The character contains an index into what appears to be
+                    # the first block in the reference area or, alternatively,
+                    # an index into the first area in the document.
+                    # (It may not always be the first of either, of course.)
+                    reference = Reference(self.document, 0, ord(char), 0)
+                    text.append(self.markup(reference.dereference().text))
+                    i += 4
+                
+                # Note: For subscript and superscript, it may be that, if
+                # the first argument (corresponding to the symbol to which
+                # the script is attached) has a count of 2 or greater, the
+                # second character in the argument is actually placed above
+                # or below the symbol.
                 
                 elif char_type == 0x87:
                     # Subscript
@@ -382,6 +410,11 @@ class Equation(Text):
         for c in str(text):
             new_text += self.charmap.get(ord(c), c)
         return new_text
+    
+    def markup(self, text):
+    
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    
 
 class Italic:
 
@@ -677,10 +710,10 @@ class Parser:
             
             if content_id == 0x8100:
                 self.data[(finish - 2, finish)] = Note("Translation", 4)
-                definition = Equation(style, text, metadata, start)
+                definition = Equation(self, style, text, metadata, start)
                 self.data[(finish - 1, finish)] = definition
             else:
-                definition = Text(style, text, metadata, start)
+                definition = Text(self, style, text, metadata, start)
         
         else:
         
