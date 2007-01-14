@@ -221,8 +221,44 @@ class Style:
 
 unknown_style = Style("[unknown]", (-1, -1), -1, ())
 
+class Picture:
+
+    def __init__(self, document, style, length, metadata, location):
+    
+        self.document = document
+        self.style = style
+        self.length = length
+        self.metadata = metadata
+        self.location = location
+    
+    def picture_data(self):
+    
+        try:
+            # The length of the data (not stored since it appears to be
+            # padding) is actually the index into the table of the area
+            # containing all the picture data.
+            offset = length
+            return self.document.structures["pictures"][offset]
+        
+        except IndexError:
+            return None
+
 class Text:
 
+    charmap = {
+        0x40: "&middot;",
+        0x91: "(-+)",
+        0x96: "&infin;",
+        0xa7: "&sect;",
+        0xac: "&equiv;",
+        0xae: "&cong;",
+        0xc9: "&int;",
+        0xdb: "&nabla;",
+        0xe1: "&tilde;",
+        0xee: "&rArr;",
+        0xfb: "&part;"
+        }
+    
     def __init__(self, document, style, text, metadata, location):
     
         self.document = document
@@ -272,19 +308,6 @@ class Equation(Text):
         0x87: "subscript", 0x47: "superscript",
         0xc1: "sqrt",
         0xc7: "super and subscript"
-        }
-    
-    charmap = {
-        0x40: "&middot;",
-        0x91: "(-+)",
-        0x96: "&infin;",
-        0xac: "&equiv;",
-        0xae: "&cong;",
-        0xc9: "&int;",
-        0xdb: "&nabla;",
-        0xe1: "&tilde;",
-        0xee: "&rArr;",
-        0xfb: "&part;"
         }
     
     def html(self):
@@ -483,16 +506,21 @@ class Reference:
         except (KeyError, IndexError):
             return "<Reference %i:%i:%i>" % (self.table, self.table_position, self.unknown)
 
-class DrawFile:
+class PictureData:
 
     def __init__(self, data, location):
     
         self.data = data
         self.location = location
 
+class DrawFile(PictureData):
+
+    pass
+
+
 class Parser:
 
-    def __init__(self, input_path, output_path, with_bytes = False):
+    def __init__(self, input_path, output_path, with_bytes = False, store_data = False):
     
         self.input_path = input_path
         self.input_file = open(input_path, "rb")
@@ -507,6 +535,7 @@ class Parser:
         self.objects = {}
         self.writer = HTMLWriter(self.hex_digits)
         self.writer.with_bytes = with_bytes
+        self.store_data = store_data
     
     def read(self):
     
@@ -524,6 +553,7 @@ class Parser:
         #addresses.append(self.length)
         self.structures["areas"] = {}
         self.structures["structures"] = {}
+        self.structures["pictures"] = {}
         self.elements = []
         self.definitions = []
         
@@ -566,7 +596,8 @@ class Parser:
     
     def read_area(self, start, finish, is_structure = False):
     
-        self.data[(start, start)] = Note("Area")
+        if self.store_data:
+            self.data[(start, start)] = Note("Area")
         area = {}
         
         #print "In area", hex(start), hex(finish)
@@ -588,6 +619,8 @@ class Parser:
                 structure = self.read_structure(address1, offset1, address2)
                 if isinstance(structure, Structure):
                     self.elements.append(structure)
+                elif isinstance(structure, PictureData):
+                    self.structures["pictures"][j] = structure
                 else:
                     self.definitions.append(structure)
                 area["table"][j] = structure
@@ -613,7 +646,8 @@ class Parser:
         if length % 4 != 0:
         
             data += self.input_file.read(finish - start - 4)
-            self.data[(start, finish)] = data
+            if self.store_data:
+                self.data[(start, finish)] = data
             return []
         
         pairs = []
@@ -626,15 +660,17 @@ class Parser:
             if clean == False or address <= finish:
                 pairs.append((address, offset))
         
-        self.data[(start, start + length + 4)] = data
+        if self.store_data:
+            self.data[(start, start + length + 4)] = data
         #print "table", hex(start), hex(start + length)
         return pairs
     
     def read_definition(self, start, offset, finish):
     
         # Create targets for this definition in the HTML output.
-        self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
-        self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
+        if self.store_data:
+            self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
+            self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
         
         data = self.input_file.read(11)
         
@@ -658,20 +694,26 @@ class Parser:
         
             if isinstance(style, Style):
                 name, others = style.name, style.others
-                self.data[(start, start)] = Note("Definition (using %s)" % name, 3)
-            else:
+                if self.store_data:
+                    self.data[(start, start)] = Note("Definition (using %s)" % name, 3)
+            elif self.store_data:
                 self.data[(start, start)] = Note("Definition (using %s)" % style, 3)
-            self.data[(start, start + 11)] = data
+            
+            if self.store_data:
+                self.data[(start, start + 11)] = data
             
             length = self.input_file.read(3)
-            self.data[(start + 11, start + 11)] = Note("Length", 4)
-            self.data[(start + 11, start + 14)] = length
-            length = self.read_word(length + "\x00")
-            
             content_id = self.input_file.read(2)
-            self.data[(start + 14, start + 14)] = Note("Identifier", 4)
-            self.data[(start + 14, start + 16)] = content_id
+            
+            if self.store_data:
+                self.data[(start + 11, start + 11)] = Note("Length", 4)
+                self.data[(start + 11, start + 14)] = length
+                self.data[(start + 14, start + 14)] = Note("Identifier", 4)
+                self.data[(start + 14, start + 16)] = content_id
+            
+            length = self.read_word(length + "\x00")
             content_id = self.read_word(content_id + "\x00\x00")
+            
             data_start = 16
             
             # Read the data between the start of the data and the offset.
@@ -683,25 +725,51 @@ class Parser:
             if inline_length > 0:
             
                 inline_style_data = self.input_file.read(inline_length)
-                self.data[(start + data_start, 0)] = Note("Inline Style Information", 4)
-                self.data[(start + data_start, start + data_start + inline_length)] = inline_style_data
+                if self.store_data:
+                    self.data[(start + data_start, 0)] = Note("Inline Style Information", 4)
+                    self.data[(start + data_start, start + data_start + inline_length)] = inline_style_data
                 
-                # For some inline style information, the first three bytes correspond to an
-                # entry in the metadata that follows the text which itself refers to an
-                # offset in the text where a style change or line break occurs.
+                # For some inline style information, the data contains fields of bytes
+                # of the form 3-3-5, where the first three bytes correspond to an
+                # offset* in the text (also appearing in the metadata that follows the
+                # text), the length of the text effect, and a reference to the effect
+                # information.
+                # The effect may be an inline expression, in which case
+                # the 5 bytes are broken up into a 1-2-2 sequence where the first
+                # pair of bytes refer to the area in the main table (or a block in the
+                # reference area) and the second pair refers to an entry in the area
+                # (or block's) table. The address found this way is that of an equation
+                # structure.
+                # Pure text effects appear to involve 1-1-3 sequences where the first
+                # two bytes are both 01, and the 3 byte sequence contains a value
+                # surrounded by two zero bytes. In some documents, italic is 12 and
+                # bold is 13. Although one draft chapter (Petschek) uses 14, the full
+                # thesis document (Final2) uses 17 at the same place, and the
+                # PostScript file shows plain text in one place, and italic in the
+                # caption for a table.
+                #
+                # * Such offsets refer to offsets in the text where a style change or
+                # line break occurs.
+                
             
             if content_id == 0x8100:
-                self.data[(start + data_start + inline_length, 0)] = Note("Equation", 4)
-            else:
+                if self.store_data:
+                    self.data[(start + data_start + inline_length, 0)] = Note("Equation", 4)
+            elif content_id == length << 8:
+                if self.store_data:
+                    self.data[(start + data_start + inline_length, 0)] = Note("Picture", 4)
+            elif self.store_data:
                 self.data[(start + data_start + inline_length, 0)] = Note("Text", 4)
             
             text = self.input_file.read(offset - data_start - inline_length)
-            self.data[(start + data_start + inline_length, start + offset)] = text
+            if self.store_data:
+                self.data[(start + data_start + inline_length, start + offset)] = text
             #print repr(data)
             
             # Read the metadata after the offset.
             metadata = self.input_file.read(finish - start - offset)
-            self.data[(start + offset, finish)] = metadata
+            if self.store_data:
+                self.data[(start + offset, finish)] = metadata
             
             if metadata:
                 # The first half word appears to be the number of pieces (not
@@ -709,20 +777,25 @@ class Parser:
                 lines = self.read_word(metadata[:2] + "\x00\x00")
             
             if content_id == 0x8100:
-                self.data[(finish - 2, finish)] = Note("Translation", 4)
                 definition = Equation(self, style, text, metadata, start)
-                self.data[(finish - 1, finish)] = definition
+                if self.store_data:
+                    self.data[(finish - 2, finish)] = Note("Translation", 4)
+                    self.data[(finish - 1, finish)] = definition
+            elif content_id == length << 8:
+                definition = Picture(self, style, length, metadata, start)
             else:
                 definition = Text(self, style, text, metadata, start)
         
         else:
         
             # Style definition
-            self.data[(start, start + 11)] = data
             
             length = self.input_file.read(1)
-            self.data[(start + 11, start + 11)] = Note("Length", 4)
-            self.data[(start + 11, start + 12)] = length
+            if self.store_data:
+                self.data[(start, start + 11)] = data
+                self.data[(start + 11, start + 11)] = Note("Length", 4)
+                self.data[(start + 11, start + 12)] = length
+            
             length = ord(length)
             
             definition = self.read_style_definition(start, length, offset, finish)
@@ -751,32 +824,38 @@ class Parser:
     def read_style_definition(self, start, length, offset, finish):
     
         identifier = self.input_file.read(1)
-        self.data[(start + 12, start + 12)] = Note("Identifier", 4)
-        self.data[(start + 12, start + 13)] = identifier
+        if self.store_data:
+            self.data[(start + 12, start + 12)] = Note("Identifier", 4)
+            self.data[(start + 12, start + 13)] = identifier
         identifier = ord(identifier)
         data_start = 13
         
-        self.data[(start + data_start, start + data_start)] = Note("Text", 4)
+        if self.store_data:
+            self.data[(start + data_start, start + data_start)] = Note("Text", 4)
         
         # Read the data between the start of the data and the offset.
         text = self.input_file.read(offset - data_start)
-        self.data[(start + data_start, start + offset)] = text
+        if self.store_data:
+            self.data[(start + data_start, start + offset)] = text
         
         name = text[:length]
         
         for style in self.structures["styles"].values():
             if style.pair == (length, identifier) and name == style.name:
                 # The definition contains information about this style.
-                self.data[(start, start)] = Note("Style Definition for %s" % style.name, 3)
+                if self.store_data:
+                    self.data[(start, start)] = Note("Style Definition for %s" % style.name, 3)
                 break
         else:
-            self.data[(start, start)] = Note("Style Definition (%x)" % start, 3)
+            if self.store_data:
+                self.data[(start, start)] = Note("Style Definition (%x)" % start, 3)
         
         # Read the metadata after the offset.
         metadata = self.input_file.read(finish - start - offset)
         
         if finish - start - offset > 0:
-            self.data[(start + offset, finish)] = metadata
+            if self.store_data:
+                self.data[(start + offset, finish)] = metadata
         
         definition = StyleData(name, identifier, text, metadata, start)
         # The third byte looks like a marker that also appears after the
@@ -795,8 +874,9 @@ class Parser:
     def read_structure(self, start, offset, finish):
     
         # Create a target to this definition in the HTML output.
-        self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
-        self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
+        if self.store_data:
+            self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
+            self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
         
         data = self.input_file.read(12)
         
@@ -820,8 +900,9 @@ class Parser:
             
             style = self.structures["styles"][identifier]
             name, others = style.name, style.others
-            self.data[(start, start)] = Note("Definition (using %s)" % name, 3)
-            self.data[(start, start + 16)] = data
+            if self.store_data:
+                self.data[(start, start)] = Note("Definition (using %s)" % name, 3)
+                self.data[(start, start + 16)] = data
             
             data_start = 16
             
@@ -833,19 +914,22 @@ class Parser:
             if inline_length > 0:
             
                 inline_data = self.input_file.read(inline_length)
-                self.data[(start + data_start, 0)] = Note("Structure References", 4)
-                self.data[(start + data_start, start + data_start + inline_length)] = inline_data
+                if self.store_data:
+                    self.data[(start + data_start, 0)] = Note("Structure References", 4)
+                    self.data[(start + data_start, start + data_start + inline_length)] = inline_data
             
             # Read the metadata after the offset.
             metadata = self.input_file.read(finish - start - offset)
-            self.data[(start + offset, finish)] = metadata
+            if self.store_data:
+                self.data[(start + offset, finish)] = metadata
             
             if metadata:
                 definition = Structure(style, metadata, start)
                 
                 # The first half word appears to be the number of structures.
                 pieces = self.read_word(metadata[:2] + "\x00\x00")
-                self.data[(start + offset, start + offset + 2)] = Comment("%i pieces" % pieces)
+                if self.store_data:
+                    self.data[(start + offset, start + offset + 2)] = Comment("%i pieces" % pieces)
                 
                 # Work backwards from the end of the inline data to retrieve references to
                 # structures. Each three bytes (possibly three pairs of bytes) refers to a
@@ -864,7 +948,8 @@ class Parser:
                     table = self.read_word(inline_data[i:i+2] + "\x00\x00")
                     references.append(Reference(self, table, table_position, unknown))
                     pieces -= 1
-                    self.data[(start + data_start + i, 0)] = Reference(self, table, table_position, unknown)
+                    if self.store_data:
+                        self.data[(start + data_start + i, 0)] = Reference(self, table, table_position, unknown)
                 
                 references.reverse()
                 for reference in references:
@@ -874,17 +959,20 @@ class Parser:
         
             # Draw file
             definition = DrawFile(data[8:12] + self.input_file.read(finish - start - 12), start)
-            self.data[(start, start)] = Note("Drawfile (%x)" % start, 3)
-            self.data[(start + 12, finish)] = Comment("%i bytes not shown" % (finish - start - 8))
+            if self.store_data:
+                self.data[(start, start)] = Note("Drawfile (%x)" % start, 3)
+                self.data[(start + 12, finish)] = Comment("%i bytes not shown" % (finish - start - 8))
         
         else:
         
             # Style definition
-            self.data[(start, start + 12)] = data
             
             length = data[11:12]
-            self.data[(start + 11, start + 11)] = Note("Length", 4)
-            self.data[(start + 11, start + 12)] = length
+            if self.store_data:
+                self.data[(start, start + 12)] = data
+                self.data[(start + 11, start + 11)] = Note("Length", 4)
+                self.data[(start + 11, start + 12)] = length
+            
             length = ord(length)
             
             definition = self.read_style_definition(start, length, offset, finish)
@@ -897,9 +985,12 @@ class Parser:
 
     def read_reference_area(self, start, finish):
     
-        self.data[(start, start)] = Note("Reference Area")
         self.input_file.seek(start, 0)
-        self.data[(start, start + 0x88)] = self.input_file.read(0x88)
+        initial_data = self.input_file.read(0x88)
+        
+        if self.store_data:
+            self.data[(start, start)] = Note("Reference Area")
+            self.data[(start, start + 0x88)] = initial_data
         
         # Assume that there is a table 0x88 bytes into this area.
         data = ""
@@ -930,8 +1021,9 @@ class Parser:
         area["table"] = addresses
         area["references"] = []
         
-        self.data[(start + 0x88, start + 0x88)] = Note("Table", 3)
-        self.data[(start + 0x88, first)] = data
+        if self.store_data:
+            self.data[(start + 0x88, start + 0x88)] = Note("Table", 3)
+            self.data[(start + 0x88, first)] = data
         
         # The data at each address referred to in the table itself begins with
         # a length word and is followed by address-length pairs, where the
@@ -967,13 +1059,16 @@ class Parser:
                     missing.append(location)
             
             position = self.input_file.tell()
-            self.data[(address, address)] = Note("Block", 3)
-            self.data[(address, position)] = data
+            if self.store_data:
+                self.data[(address, address)] = Note("Block", 3)
+                self.data[(address, position)] = data
             if found:
-                self.data[(position-1, position)] = HTMLReferences("Refs: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
+                if self.store_data:
+                    self.data[(position-1, position)] = HTMLReferences("Refs: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
                 area["references"].append(found)
             if missing:
-                self.data[(position-1, position)] = HTMLReferences("Missing: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
+                if self.store_data:
+                    self.data[(position-1, position)] = HTMLReferences("Missing: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
             
             if address == document_block and len(found) != 0:
                 self.document_structure = self.structures["structures"][found[0]]
@@ -1013,11 +1108,12 @@ class Parser:
             length = ord(data[position-6:position-5])
             styles[identifier] = Style(name, (length, unknown2), position - 6, reference, others = (unknown1,))
             
-            self.data[(position, position)] = Comment(
-                "%s (identifier = %04x; unknown = %04x, identifier = %04x)" % (
-                    name, identifier, self.read_word(unknown1 + "\x00\x00"),
-                    self.read_word(chr(length) + chr(unknown2) + "\x00\x00")
-                ))
+            if self.store_data:
+                self.data[(position, position)] = Comment(
+                    "%s (identifier = %04x; unknown = %04x, identifier = %04x)" % (
+                        name, identifier, self.read_word(unknown1 + "\x00\x00"),
+                        self.read_word(chr(length) + chr(unknown2) + "\x00\x00")
+                    ))
             
             name = ""
             
@@ -1032,9 +1128,10 @@ class Parser:
                 number = ord(data[position-1:position])
                 break
         
-        self.data[(0, top)] = data
-        self.data[(position, position)] = Note("Styles")
-        self.data[(position + 1, position + 1)] = Comment("%i styles" % number)
+        if self.store_data:
+            self.data[(0, top)] = data
+            self.data[(position, position)] = Note("Styles")
+            self.data[(position + 1, position + 1)] = Comment("%i styles" % number)
         
         return styles
     
@@ -1101,7 +1198,7 @@ if __name__ == "__main__":
     with_bytes = matches[0].get("bytes", 0) != 0
     
     try:
-        parser = Parser(input_path, output_path, with_bytes)
+        parser = Parser(input_path, output_path, with_bytes, store_data = True)
         parser.read()
     except IOError:
         sys.stderr.write("Failed to open file for reading: %s\n" % match["input file"])
