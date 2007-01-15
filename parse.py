@@ -259,13 +259,51 @@ class Text:
         0xfb: "&part;"
         }
     
-    def __init__(self, document, style, text, metadata, location):
+    def __init__(self, document, style, inline_style_data, text, metadata, location):
     
         self.document = document
         self.style = style
+        self.inline_style_data = inline_style_data
         self.text = text
         self.metadata = metadata
         self.location = location
+    
+    def read_word(self, text):
+    
+        return struct.unpack("<I", text[:4])[0]
+    
+    def inline_styles(self):
+    
+        styles = []
+        current = 0
+        text = ""
+        for i in range(0, len(self.inline_style_data), 11):
+            piece = self.inline_style_data[i:i + 11]
+            if len(piece) < 11:
+                styles.append(piece)
+                break
+            
+            offset = self.read_word(piece[0:3]+"\x00")
+            length = self.read_word(piece[3:6]+"\x00")
+            table = ord(piece[6]), ord(piece[7])
+            entry = ord(piece[8]), ord(piece[9]), ord(piece[10])
+            if entry[0] != 0 or entry[2] != 0:
+                styles.append(piece)
+                continue
+            
+            styles.append(self.text[current:offset])
+            if table[1] == 1:
+                styles.append(None)
+            elif table[1] == 2:
+                styles.append(Reference(table[1], entry, 0).dereference())
+            else:
+                print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
+            
+            styles.append(self.text[offset:offset + length])
+            current = offset + length
+        
+        styles.append(self.text[current:])
+        return styles
 
 class Equation(Text):
 
@@ -309,6 +347,14 @@ class Equation(Text):
         0xc1: "sqrt",
         0xc7: "super and subscript"
         }
+    
+    def __init__(self, document, style, text, metadata, location):
+    
+        self.document = document
+        self.style = style
+        self.text = text
+        self.metadata = metadata
+        self.location = location
     
     def html(self):
     
@@ -752,6 +798,9 @@ class Parser:
                 # line break occurs.
                 
             
+            else:
+                inline_style_data = ""
+            
             if content_id == 0x8100:
                 if self.store_data:
                     self.data[(start + data_start + inline_length, 0)] = Note("Equation", 4)
@@ -784,9 +833,10 @@ class Parser:
             elif content_id == length << 8:
                 definition = Picture(self, style, length, metadata, start)
             else:
-                definition = Text(self, style, text, metadata, start)
+                definition = Text(self, style, inline_style_data, text, metadata, start)
         
-        else:
+        else: # We should never encounter style definitions where content
+              # definitions are expected.
         
             # Style definition
             
