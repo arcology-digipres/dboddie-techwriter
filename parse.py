@@ -252,6 +252,7 @@ class Text:
         0xa7: "&sect;",
         0xac: "&equiv;",
         0xae: "&cong;",
+        0xc6: "&le;",
         0xc9: "&int;",
         0xdb: "&nabla;",
         0xe1: "&tilde;",
@@ -275,12 +276,13 @@ class Text:
     def inline_styles(self):
     
         styles = []
+        prefix = []
         current = 0
         text = ""
         for i in range(0, len(self.inline_style_data), 11):
             piece = self.inline_style_data[i:i + 11]
             if len(piece) < 11:
-                styles.append(piece)
+                prefix.append(piece)
                 break
             
             offset = self.read_word(piece[0:3]+"\x00")
@@ -288,14 +290,14 @@ class Text:
             table = ord(piece[6]), ord(piece[7])
             entry = ord(piece[8]), ord(piece[9]), ord(piece[10])
             if entry[0] != 0 or entry[2] != 0:
-                styles.append(piece)
+                prefix.append(piece)
                 continue
             
             styles.append(self.text[current:offset])
             if table[1] == 1:
                 styles.append(None)
             elif table[1] == 2:
-                styles.append(Reference(table[1], entry, 0).dereference())
+                styles.append(Reference(self.document, table[1], entry[1], 0).dereference())
             else:
                 print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
             
@@ -303,7 +305,7 @@ class Text:
             current = offset + length
         
         styles.append(self.text[current:])
-        return styles
+        return prefix + styles
 
 class Equation(Text):
 
@@ -392,6 +394,8 @@ class Equation(Text):
                     text.append(char)
                 elif self.current_font == 9: # May be able to do something with bit combinations.
                     text.append(Bold(char))
+                else:
+                    text.append(char)
                 i += 4
             
             elif count == 0:
@@ -419,7 +423,9 @@ class Equation(Text):
                     # the first block in the reference area or, alternatively,
                     # an index into the first area in the document.
                     # (It may not always be the first of either, of course.)
-                    reference = Reference(self.document, 0, ord(char), 0)
+                    reference = Reference(self.document, ord(self.text[i+3]),
+                                          ord(char), 0)
+                    print reference.table, reference.table_position
                     text.append(self.markup(reference.dereference().text))
                     i += 4
                 
@@ -504,6 +510,23 @@ class Bold:
     def __str__(self):
     
         return "<b>"+self.text+"</b>"
+
+class Matrix(Text):
+
+    def read_half_word(self, text):
+    
+        return struct.unpack("<H", text[:4])[0]
+    
+    def inline_styles(self):
+    
+        # Start at offset 0x1f and decode the references that occur every 32
+        # bytes.
+        self.references = []
+        for i in range(31, len(self.inline_style_data), 32):
+            table = self.read_half_word(self.inline_style_data[i:i+2])
+            table_position = self.read_half_word(self.inline_style_data[i+2:i+4])
+            unknown = self.read_half_word(self.inline_style_data[i+4:i+6])
+            self.references.append(Reference(self.document, table, table_position, unknown))
 
 class StyleData:
 
@@ -832,6 +855,9 @@ class Parser:
                     self.data[(finish - 1, finish)] = definition
             elif content_id == length << 8:
                 definition = Picture(self, style, length, metadata, start)
+            elif style.name == "Matrix Style":
+                # We need to find a better way of determining the type of structure.
+                definition = Matrix(self, style, inline_style_data, text, metadata, start)
             else:
                 definition = Text(self, style, inline_style_data, text, metadata, start)
         
