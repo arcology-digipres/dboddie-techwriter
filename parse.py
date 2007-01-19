@@ -209,6 +209,16 @@ class Comment:
 
 # Objects and the parser
 
+class Object:
+    
+    def read_word(self, text):
+    
+        return struct.unpack("<I", text[:4])[0]
+
+    def read_half_word(self, text):
+    
+        return struct.unpack("<H", text[:4])[0]
+
 class Style:
 
     def __init__(self, name, pair, location, reference, others = ()):
@@ -243,7 +253,7 @@ class Picture:
         except IndexError:
             return None
 
-class Text:
+class Text(Object):
 
     charmap = {
         0x40: "&middot;",
@@ -268,10 +278,6 @@ class Text:
         self.text = text
         self.metadata = metadata
         self.location = location
-    
-    def read_word(self, text):
-    
-        return struct.unpack("<I", text[:4])[0]
     
     def inline_styles(self):
     
@@ -511,23 +517,6 @@ class Bold:
     
         return "<b>"+self.text+"</b>"
 
-class Matrix(Text):
-
-    def read_half_word(self, text):
-    
-        return struct.unpack("<H", text[:4])[0]
-    
-    def inline_styles(self):
-    
-        # Start at offset 0x1f and decode the references that occur every 32
-        # bytes.
-        self.references = []
-        for i in range(31, len(self.inline_style_data), 32):
-            table = self.read_half_word(self.inline_style_data[i:i+2])
-            table_position = self.read_half_word(self.inline_style_data[i+2:i+4])
-            unknown = self.read_half_word(self.inline_style_data[i+4:i+6])
-            self.references.append(Reference(self.document, table, table_position, unknown))
-
 class StyleData:
 
     def __init__(self, name, identifier, text, metadata, location):
@@ -538,7 +527,7 @@ class StyleData:
         self.metadata = metadata
         self.location = location
 
-class Structure:
+class Structure(Object):
 
     def __init__(self, style, metadata, location):
     
@@ -550,6 +539,112 @@ class Structure:
     def add_reference(self, reference):
     
         self.references.append(reference)
+    
+    def __iter__(self):
+    
+        return StructureIterator(self, 0)
+    
+    def __next__(self, position):
+    
+        """__next__(self, position)
+        
+        Special method specific to Structure subclasses so that the same
+        iterator can be used with all of them, but extended by individual
+        classes as required.
+        """
+        try:
+            return self.references[position], position + 1
+        except IndexError:
+            raise StopIteration
+    
+    def __replace__(self, position, item):
+    
+        """__replace__(self, position, item)
+        
+        Special method specific to Structure subclasses to allow the same
+        iterator to be used to replace items in a structure.
+        """
+        self.references[position] = item
+
+class StructureIterator:
+
+    def __init__(self, structure, position):
+    
+        self.structure = structure
+        self.position = position
+        self.previous = None
+    
+    def next(self):
+    
+        self.previous = self.position
+        item, self.position = self.structure.__next__(self.position)
+        return item
+    
+    def replace(self, item):
+    
+        self.structure.__replace__(self.previous, item)
+
+class Matrix(Structure):
+    
+    def __init__(self, document, style, inline_style_data, text, metadata, location):
+    
+        self.document = document
+        self.style = style
+        self.inline_style_data = inline_style_data
+        self.text = text
+        self.metadata = metadata
+        self.location = location
+        self.read_data()
+    
+    def read_data(self):
+    
+        # The number of rows is found at offset 0x17 and the total number of
+        # items is at offset 0x1b. We can also obtain the number of rows from
+        # the metadata.
+        self.rows = self.read_half_word(self.metadata[:2])
+        total = ord(self.inline_style_data[0x1b])
+        self.columns = divmod(total, self.rows)[0]
+        
+        self.references = []
+        row = []
+        # Start at offset 0x1f and decode the references that occur every 32
+        # bytes.
+        for i in range(31, len(self.inline_style_data), 32):
+            table = self.read_half_word(self.inline_style_data[i:i+2])
+            table_position = self.read_half_word(self.inline_style_data[i+2:i+4])
+            unknown = self.read_half_word(self.inline_style_data[i+4:i+6])
+            reference = Reference(self.document, table, table_position, unknown)
+            row.append(reference)
+            if len(row) == self.columns:
+                self.references.append(row)
+                row = []
+    
+    def __iter__(self):
+    
+        return StructureIterator(self, (0, 0))
+    
+    def __next__(self, position):
+    
+        try:
+            row, column = position
+            items = self.references[row]
+            item = items[column]
+            column += 1
+            if column == self.columns:
+                column = 0
+                row += 1
+            return item, (row, column)
+        except IndexError:
+            raise StopIteration
+    
+    def __replace__(self, position, item):
+    
+        row, column = position
+        self.references[row][column] = item
+
+class Table(Matrix):
+
+    pass
 
 class Reference:
 
@@ -636,6 +731,8 @@ class Parser:
         start, discard = addresses[-1]
         area = self.read_reference_area(start, self.length)
         self.structures["areas"][start] = area
+        
+        self.resolve_references()
     
     def read_word(self, text = None):
     
@@ -858,6 +955,9 @@ class Parser:
             elif style.name == "Matrix Style":
                 # We need to find a better way of determining the type of structure.
                 definition = Matrix(self, style, inline_style_data, text, metadata, start)
+            elif style.name == "Table Style":
+                # We need to find a better way of determining the type of structure.
+                definition = Table(self, style, inline_style_data, text, metadata, start)
             else:
                 definition = Text(self, style, inline_style_data, text, metadata, start)
         
@@ -1211,6 +1311,31 @@ class Parser:
         
         return styles
     
+    def resolve_references(self, parent = None):
+    
+        if parent is None:
+            try:
+                parent = self.document_structure
+            except AttributeError:
+                return
+        
+        it = iter(parent)
+        try:
+            while True:
+            
+                ref = it.next()
+                obj = ref.dereference()
+                it.replace(obj)
+                
+                if isinstance(obj, Structure):
+                    self.resolve_references(obj)
+        
+        except StopIteration:
+            pass
+        
+        parent.objects = parent.references
+        del parent.references
+    
     def write(self):
     
         self.writer.write_header(self.input_path, self.output_file)
@@ -1235,16 +1360,15 @@ class Parser:
     def show_structure(self, indent = 0, parent = None):
     
         if parent is None:
-            if not hasattr(self, "document_structure"):
-                return
-            else:
+            try:
                 parent = self.document_structure
+            except AttributeError:
+                return
         
         print indent * " ", parent, parent.style.name
         
-        for reference in parent.references:
+        for obj in parent:
         
-            obj = reference.dereference()
             if isinstance(obj, Structure):
                 self.show_structure(indent + 1, obj)
             else:
