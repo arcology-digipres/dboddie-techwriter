@@ -207,7 +207,7 @@ class Comment:
     
         self.text = text
 
-# Objects and the parser
+# Objects and the document
 
 class Object:
     
@@ -219,19 +219,63 @@ class Object:
     
         return struct.unpack("<H", text[:4])[0]
 
-class Style:
+class StyleType:
 
-    def __init__(self, name, pair, location, reference, others = ()):
+    def __init__(self, name, value):
     
         self.name = name
-        self.pair = pair
+        self.type = value
+    
+    def __repr__(self):
+    
+        return "<StyleType: %s (%i)>" % (self.name, self.type)
+
+class StyleInfo:
+
+    Document = StyleType("Document", 0)
+    Chapter = StyleType("Chapter", 1)
+    Section = StyleType("Section", 2)
+    List = StyleType("List", 3)
+    Figure = StyleType("Figure", 4)
+    Table = StyleType("Table", 5)
+    Maths = StyleType("Maths", 6)
+    Picture = StyleType("Picture", 7)
+    Text = StyleType("Text", 8)
+    Note_Area = StyleType("Note_Area", 23)
+    Note = StyleType("Note", 24)
+    Matrix = StyleType("Matrix", 25)
+    Unknown = StyleType("Unknown", -1)
+    
+    types = {
+        0: Document,
+        1: Chapter,
+        2: Section,
+        3: List,
+        4: Figure,
+        5: Table,
+        6: Maths,
+        7: Picture,
+        8: Text,
+        23: Note_Area,
+        24: Note,
+        25: Matrix
+        }
+
+class Style(StyleInfo):
+
+    def __init__(self, name, length, structure_type, location, reference, others = ()):
+    
+        self.name = name
+        self.pair = (length, structure_type)
+        self.length = length
+        self.type = self.types.get(structure_type, self.Unknown)
         self.location = location
-        self.reference = reference
+        self.definition = reference
         self.others = others
 
-unknown_style = Style("[unknown]", (-1, -1), -1, ())
+unknown_style = Style("[unknown]", -1, -1, -1, ())
 
-class Picture:
+class Picture(Object):
 
     def __init__(self, document, style, length, metadata, location):
     
@@ -517,12 +561,12 @@ class Bold:
     
         return "<b>"+self.text+"</b>"
 
-class StyleData:
+class StyleData(Object, StyleInfo):
 
     def __init__(self, name, identifier, text, metadata, location):
     
         self.name = name
-        self.identifier = identifier
+        self.type = identifier
         self.text = text
         self.metadata = metadata
         self.location = location
@@ -534,11 +578,11 @@ class Structure(Object):
         self.style = style
         self.metadata = metadata
         self.location = location
-        self.references = []
+        self.objects = []
     
-    def add_reference(self, reference):
+    def add_object(self, obj):
     
-        self.references.append(reference)
+        self.objects.append(obj)
     
     def __iter__(self):
     
@@ -553,7 +597,7 @@ class Structure(Object):
         classes as required.
         """
         try:
-            return self.references[position], position + 1
+            return self.objects[position], position + 1
         except IndexError:
             raise StopIteration
     
@@ -564,7 +608,7 @@ class Structure(Object):
         Special method specific to Structure subclasses to allow the same
         iterator to be used to replace items in a structure.
         """
-        self.references[position] = item
+        self.objects[position] = item
 
 class StructureIterator:
 
@@ -605,7 +649,7 @@ class Matrix(Structure):
         total = ord(self.inline_style_data[0x1b])
         self.columns = divmod(total, self.rows)[0]
         
-        self.references = []
+        self.objects = []
         row = []
         # Start at offset 0x1f and decode the references that occur every 32
         # bytes.
@@ -616,7 +660,7 @@ class Matrix(Structure):
             reference = Reference(self.document, table, table_position, unknown)
             row.append(reference)
             if len(row) == self.columns:
-                self.references.append(row)
+                self.objects.append(row)
                 row = []
     
     def __iter__(self):
@@ -627,7 +671,7 @@ class Matrix(Structure):
     
         try:
             row, column = position
-            items = self.references[row]
+            items = self.objects[row]
             item = items[column]
             column += 1
             if column == self.columns:
@@ -640,7 +684,7 @@ class Matrix(Structure):
     def __replace__(self, position, item):
     
         row, column = position
-        self.references[row][column] = item
+        self.objects[row][column] = item
 
 class Table(Matrix):
 
@@ -657,10 +701,7 @@ class Reference:
     
     def dereference(self):
     
-        start, discard = self.document.structures["main table"][self.table]
-        area = self.document.structures["areas"][start]
-        structure = area["table"][self.table_position]
-        return structure
+        return self.document.dereference(self.table, self.table_position, self.unknown)
     
     def __repr__(self):
     
@@ -670,7 +711,7 @@ class Reference:
         except (KeyError, IndexError):
             return "<Reference %i:%i:%i>" % (self.table, self.table_position, self.unknown)
 
-class PictureData:
+class PictureData(Object):
 
     def __init__(self, data, location):
     
@@ -681,8 +722,90 @@ class DrawFile(PictureData):
 
     pass
 
+# Internal document objects
 
-class Parser:
+class Area:
+
+    """Area
+    
+    An area containing a lookup table and some definitions or structures.
+    """
+    def __init__(self, document, start, finish, contains_structures):
+    
+        self.document = document
+        self.start = start
+        self.finish = finish
+        self.contains_structures = contains_structures
+        self.table = []
+    
+    def read_contents(self):
+    
+        for entry in range(len(self.table)):
+            self.read_entry(entry)
+    
+    def read_entry(self, entry):
+    
+        obj = self.table[entry]
+        
+        if isinstance(obj, InvalidPair):
+            return obj
+        elif isinstance(obj, ValidPair):
+            pair = obj
+        else:
+            return obj
+        
+        document = self.document
+        document.input_file.seek(pair.start, 0)
+        
+        if self.contains_structures:
+            structure = document.read_structure(
+                pair.start, pair.offset, pair.finish
+                )
+            if isinstance(structure, Structure):
+                document.elements.append(structure)
+            elif isinstance(structure, PictureData):
+                document.structures["pictures"][entry] = structure
+            else:
+                document.definitions.append(structure)
+            
+            self.table[entry] = structure
+            document.structures["structures"][pair.start + pair.offset] = structure
+        
+        else:
+            definition = document.read_definition(
+                pair.start, pair.offset, pair.finish
+                )
+            document.definitions.append(definition)
+            self.table[entry] = definition
+        
+        return self.table[entry]
+
+
+class Pair:
+
+    """Pair
+    
+    An address-offset pair used in lookup tables for areas.
+    """
+    def __init__(self, address, offset):
+    
+        self.start = address
+        self.offset = offset
+        # The finish address should be modified afterwards to refer to
+        # either the next valid pair or the end of the area containing the
+        # pair.
+        self.finish = address
+
+class ValidPair(Pair):
+
+    pass
+
+class InvalidPair(Pair):
+
+    pass
+
+
+class Document:
 
     def __init__(self, input_path, output_path, with_bytes = False, store_data = False):
     
@@ -700,6 +823,22 @@ class Parser:
         self.writer = HTMLWriter(self.hex_digits)
         self.writer.with_bytes = with_bytes
         self.store_data = store_data
+    
+    def dereference(self, table, table_position, unknown = 0):
+    
+        start, discard = self.structures["main table"][table]
+        area = self.structures["areas"][start]
+        obj = area.read_entry(table_position)
+        
+        return obj
+    
+    def read_word(self, text = None):
+    
+        if not text:
+            text = self.input_file.read(4)
+            return struct.unpack("<I", text)[0], text
+        else:
+            return struct.unpack("<I", text[:4])[0]
     
     def read(self):
     
@@ -727,20 +866,18 @@ class Parser:
             area = self.read_area(start, finish, structure)
             self.structures["areas"][start] = area
         
+        # Ensure that all the styles are dereferenced.
+        for style in self.styles:
+            style.definition = style.definition.dereference()
+        
+        # Read the contents of all the areas.
+        for area in self.structures["areas"].values():
+            area.read_contents()
+        
         # Examine the last area in the file separately.
         start, discard = addresses[-1]
         area = self.read_reference_area(start, self.length)
         self.structures["areas"][start] = area
-        
-        self.resolve_references()
-    
-    def read_word(self, text = None):
-    
-        if not text:
-            text = self.input_file.read(4)
-            return struct.unpack("<I", text)[0], text
-        else:
-            return struct.unpack("<I", text[:4])[0]
     
     def read_main_table(self):
     
@@ -760,45 +897,21 @@ class Parser:
         
         self.structures["main table"] = addresses
     
-    def read_area(self, start, finish, is_structure = False):
+    def read_area(self, start, finish, contains_structures = False):
     
         if self.store_data:
             self.data[(start, start)] = Note("Area")
-        area = {}
+        
+        area = Area(self, start, finish, contains_structures)
         
         #print "In area", hex(start), hex(finish)
-        pairs = self.read_table(start, finish, clean = True)
-        area["table"] = self.read_table(start, finish, clean = False)
         
-        # Append the address after the end of the area so that we can read
-        # the last piece in this area.
-        pairs.append((finish, 0))
-        j = 0
-        
-        for i in range(len(pairs)-1):
-            address1, offset1 = pairs[i]
-            while area["table"][j] != pairs[i]:
-                j += 1
-            address2, offset2 = pairs[i+1]
-            self.input_file.seek(address1, 0)
-            if is_structure:
-                structure = self.read_structure(address1, offset1, address2)
-                if isinstance(structure, Structure):
-                    self.elements.append(structure)
-                elif isinstance(structure, PictureData):
-                    self.structures["pictures"][j] = structure
-                else:
-                    self.definitions.append(structure)
-                area["table"][j] = structure
-                self.structures["structures"][address1 + offset1] = structure
-            else:
-                definition = self.read_definition(address1, offset1, address2)
-                self.definitions.append(definition)
-                area["table"][j] = definition
-        
+        # Store the table entries so that the contents of the area can be
+        # examined when all areas have been scanned.
+        area.table = self.read_table(start, finish)
         return area
     
-    def read_table(self, start, finish, clean = False):
+    def read_table(self, start, finish):
     
         # Begin at the start of the area.
         self.input_file.seek(start, 0)
@@ -817,14 +930,36 @@ class Parser:
             return []
         
         pairs = []
+        previous_valid = None
         for i in range(0, length, 8):
         
             address, bytes = self.read_word()
             data += bytes
             offset, bytes = self.read_word()
             data += bytes
-            if clean == False or address <= finish:
-                pairs.append((address, offset))
+            if address <= finish:
+            
+                # Store the valid pair in the list.
+                pair = ValidPair(address, offset)
+                pairs.append(pair)
+                
+                # If there was a previous pair in the list, add the address of
+                # this pair to it so that we know the extent of the structure
+                # it represents.
+                if previous_valid:
+                    previous_valid.finish = address
+                
+                # This pair is now the previous valid pair.
+                previous_valid = pair
+            else:
+                # Store the invalid pair in the list.
+                pairs.append(InvalidPair(address, offset))
+        
+        # The final valid pair must be given the finishing address of the
+        # area, so that the extent of the final structure in the area is
+        # fully defined.
+        if previous_valid:
+            previous_valid.finish = finish
         
         if self.store_data:
             self.data[(start, start + length + 4)] = data
@@ -849,12 +984,11 @@ class Parser:
         if identifier in self.structures["styles"]:
         
             # Text
-            
             style = self.structures["styles"][identifier]
         
         else:
         
-            style = Reference(self, identifier & 0xff, identifier >> 8, 0)
+            style = self.dereference(identifier & 0xff, identifier >> 8, 0)
         
         if True:
         
@@ -945,18 +1079,23 @@ class Parser:
                 # necessarily just lines) used to display the text.
                 lines = self.read_word(metadata[:2] + "\x00\x00")
             
-            if content_id == 0x8100:
+            # From examining an internal data dump for an unrelated document,
+            # it seems that the type of structure is defined in the associated
+            # style. This means we can avoid having to guess about the
+            # type using the content ID which, according to a brief comparison
+            # between the data dump and my own documents, is apparently the
+            # language in use.
+            
+            if style.type == style.Maths:
                 definition = Equation(self, style, text, metadata, start)
                 if self.store_data:
                     self.data[(finish - 2, finish)] = Note("Translation", 4)
                     self.data[(finish - 1, finish)] = definition
-            elif content_id == length << 8:
+            elif style.type == style.Picture:
                 definition = Picture(self, style, length, metadata, start)
-            elif style.name == "Matrix Style":
-                # We need to find a better way of determining the type of structure.
+            elif style.type == style.Matrix:
                 definition = Matrix(self, style, inline_style_data, text, metadata, start)
-            elif style.name == "Table Style":
-                # We need to find a better way of determining the type of structure.
+            elif style.type == style.Table:
                 definition = Table(self, style, inline_style_data, text, metadata, start)
             else:
                 definition = Text(self, style, inline_style_data, text, metadata, start)
@@ -1033,6 +1172,11 @@ class Parser:
             if self.store_data:
                 self.data[(start + offset, finish)] = metadata
         
+        # Looking at the definitions with the same identifiers and examining
+        # an internal data dump for an unrelated document, it appears that
+        # the identifier is actually the type of the structure defined by
+        # each definition.
+        
         definition = StyleData(name, identifier, text, metadata, start)
         # The third byte looks like a marker that also appears after the
         # font string.
@@ -1070,6 +1214,7 @@ class Parser:
         if identifier in self.structures["styles"]:
         
             # Structure
+            structure_type = ord(data[11])
             
             # Read the rest of the first sixteen bytes.
             data += self.input_file.read(4)
@@ -1113,7 +1258,7 @@ class Parser:
                 # used to obtain the address of an area, the second is the number of an
                 # entry in the area's table, and the third has an unknown purpose.
                 
-                references = []
+                objects = []
                 i = len(inline_data)
                 while pieces > 0:
                     i -= 2
@@ -1122,14 +1267,16 @@ class Parser:
                     table_position = self.read_word(inline_data[i:i+2] + "\x00\x00")
                     i -= 2
                     table = self.read_word(inline_data[i:i+2] + "\x00\x00")
-                    references.append(Reference(self, table, table_position, unknown))
+                    objects.append(self.dereference(table, table_position, unknown))
                     pieces -= 1
                     if self.store_data:
-                        self.data[(start + data_start + i, 0)] = Reference(self, table, table_position, unknown)
+                        self.data[(start + data_start + i, 0)] = self.dereference(
+                            table, table_position, unknown
+                            )
                 
-                references.reverse()
-                for reference in references:
-                    definition.add_reference(reference)
+                objects.reverse()
+                for obj in objects:
+                    definition.add_object(obj)
         
         elif data[8:12] == "Draw":
         
@@ -1193,9 +1340,9 @@ class Parser:
                     document_block = addresses[-1]
                 previous_valid = False
         
-        area = {}
-        area["table"] = addresses
-        area["references"] = []
+        area = Area(self, start, finish, True)
+        area.table = addresses
+        area.references = []
         
         if self.store_data:
             self.data[(start + 0x88, start + 0x88)] = Note("Table", 3)
@@ -1229,6 +1376,7 @@ class Parser:
                 data += bytes
                 if data_length == 0:
                     continue
+                
                 if location in self.objects and data_length == self.objects[location].extent:
                     found.append(location)
                 else:
@@ -1241,7 +1389,7 @@ class Parser:
             if found:
                 if self.store_data:
                     self.data[(position-1, position)] = HTMLReferences("Refs: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
-                area["references"].append(found)
+                area.references.append(found)
             if missing:
                 if self.store_data:
                     self.data[(position-1, position)] = HTMLReferences("Missing: ", map(lambda x: ("%%0%ix" % self.hex_digits) % x, found))
@@ -1249,6 +1397,7 @@ class Parser:
             if address == document_block and len(found) != 0:
                 self.document_structure = self.structures["structures"][found[0]]
         
+        area.read_contents()
         return area
     
     def read_styles_list(self, top):
@@ -1279,16 +1428,18 @@ class Parser:
             unknown1 = data[position-4:position-2]
             # Before this is another unknown byte, usually found with the
             # string length byte.
-            unknown2 = ord(data[position-5:position-4])
+            # According to information in an internal data dump, this is the
+            # type of structure that the style definition describes.
+            structure_type = ord(data[position-5:position-4])
             # Before this is a byte containing the length of the string.
             length = ord(data[position-6:position-5])
-            styles[identifier] = Style(name, (length, unknown2), position - 6, reference, others = (unknown1,))
+            styles[identifier] = Style(name, length, structure_type, position - 6, reference, others = (unknown1,))
             
             if self.store_data:
                 self.data[(position, position)] = Comment(
-                    "%s (identifier = %04x; unknown = %04x, identifier = %04x)" % (
+                    "%s (identifier = %04x; unknown = %04x, length = %i, type = %i)" % (
                         name, identifier, self.read_word(unknown1 + "\x00\x00"),
-                        self.read_word(chr(length) + chr(unknown2) + "\x00\x00")
+                        ord(length), structure_type
                     ))
             
             name = ""
@@ -1332,9 +1483,6 @@ class Parser:
         
         except StopIteration:
             pass
-        
-        parent.objects = parent.references
-        del parent.references
     
     def write(self):
     
@@ -1365,7 +1513,7 @@ class Parser:
             except AttributeError:
                 return
         
-        print indent * " ", parent, parent.style.name
+        print indent * "  ", parent, parent.style.name
         
         for obj in parent:
         
@@ -1379,7 +1527,7 @@ class Parser:
                         style = obj.style.name
                 else:
                     style = ""
-                print indent * " ", "->", obj, style
+                print indent * "  ", obj, style
 
 
 if __name__ == "__main__":
@@ -1398,15 +1546,15 @@ if __name__ == "__main__":
     with_bytes = matches[0].get("bytes", 0) != 0
     
     try:
-        parser = Parser(input_path, output_path, with_bytes, store_data = True)
-        parser.read()
+        document = Document(input_path, output_path, with_bytes, store_data = True)
+        document.read()
     except IOError:
         sys.stderr.write("Failed to open file for reading: %s\n" % match["input file"])
         sys.exit(1)
     
     try:
-        parser.write()
-        parser.close()
+        document.write()
+        document.close()
     except IOError:
         sys.stderr.write("Failed to write file: %s\n" % match["output HTML file"])
         sys.exit(1)
