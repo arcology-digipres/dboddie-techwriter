@@ -757,26 +757,19 @@ class Area:
         document = self.document
         document.input_file.seek(pair.start, 0)
         
-        if self.contains_structures:
-            structure = document.read_structure(
-                pair.start, pair.offset, pair.finish
-                )
-            if isinstance(structure, Structure):
-                document.elements.append(structure)
-            elif isinstance(structure, PictureData):
-                document.structures["pictures"][entry] = structure
-            else:
-                document.definitions.append(structure)
-            
-            self.table[entry] = structure
-            document.structures["structures"][pair.start + pair.offset] = structure
+        obj = document.read_object(
+            pair.start, pair.offset, pair.finish, self.contains_structures
+            )
         
+        if isinstance(obj, Structure):
+            document.elements.append(obj)
+        elif isinstance(obj, PictureData):
+            document.structures["pictures"][entry] = obj
         else:
-            definition = document.read_definition(
-                pair.start, pair.offset, pair.finish
-                )
-            document.definitions.append(definition)
-            self.table[entry] = definition
+            document.definitions.append(obj)
+        
+        self.table[entry] = obj
+        document.structures["structures"][pair.start + pair.offset] = obj
         
         return self.table[entry]
 
@@ -966,6 +959,15 @@ class Document:
         #print "table", hex(start), hex(start + length)
         return pairs
     
+    def read_object(self, start, offset, finish, structure):
+    
+        if structure:
+            obj = self.read_structure(start, offset, finish)
+        else:
+            obj = self.read_definition(start, offset, finish)
+        
+        return obj
+        
     def read_definition(self, start, offset, finish):
     
         # Create targets for this definition in the HTML output.
@@ -973,6 +975,7 @@ class Document:
             self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
             self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
         
+        self.input_file.seek(start, 0)
         data = self.input_file.read(11)
         
         # The first word is different for different kinds of definitions,
@@ -1198,6 +1201,7 @@ class Document:
             self.data[(start, 0)] = Target(("%%0%ix" % self.hex_digits) % start)
             self.data[(start + offset, start + offset + 1)] = Target(("%%0%ix" % self.hex_digits) % (start + offset))
         
+        self.input_file.seek(start, 0)
         data = self.input_file.read(12)
         
         # The first word may refer to an existing structure style, indicating
@@ -1270,8 +1274,8 @@ class Document:
                     objects.append(self.dereference(table, table_position, unknown))
                     pieces -= 1
                     if self.store_data:
-                        self.data[(start + data_start + i, 0)] = self.dereference(
-                            table, table_position, unknown
+                        self.data[(start + data_start + i, 0)] = Reference(
+                            self, table, table_position, unknown
                             )
                 
                 objects.reverse()
@@ -1290,9 +1294,9 @@ class Document:
         
             # Style definition
             
-            length = data[11:12]
+            length = data[11]
             if self.store_data:
-                self.data[(start, start + 12)] = data
+                self.data[(start, start + 11)] = data[:11]
                 self.data[(start + 11, start + 11)] = Note("Length", 4)
                 self.data[(start + 11, start + 12)] = length
             
@@ -1439,7 +1443,7 @@ class Document:
                 self.data[(position, position)] = Comment(
                     "%s (identifier = %04x; unknown = %04x, length = %i, type = %i)" % (
                         name, identifier, self.read_word(unknown1 + "\x00\x00"),
-                        ord(length), structure_type
+                        length, structure_type
                     ))
             
             name = ""
