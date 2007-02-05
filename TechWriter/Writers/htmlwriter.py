@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-import os
+import os, string
 
 from TechWriter.objects import *
 from TechWriter.maths import *
@@ -52,12 +52,14 @@ class HTMLTextWriter(HTMLObject):
                         self.markup(obj.text) + "</span>"
             
             elif isinstance(obj, Object):
-                text += self.writer.write_structure(obj)
+                self.writer.output_file.write(text)
+                self.writer.write_structure(obj)
+                text = ""
         
         return text
 
 
-class HTMLEquationWriter(HTMLObject):
+class HTMLMathsWriter(HTMLObject):
 
     greek = {
         "A": "&#913;", "B": "&#914;", "C": "&#915;", "D": "&#916;",
@@ -103,9 +105,9 @@ class HTMLEquationWriter(HTMLObject):
             new_text += self.charmap.get(ord(c), c)
         return new_text
     
-    def write(self, equation):
+    def write(self, maths):
     
-        text = self._write(equation.parse())
+        text = self._write(maths.parse())
         return "".join(map(self.decode, text))
     
     def _write(self, objects):
@@ -134,7 +136,9 @@ class HTMLEquationWriter(HTMLObject):
                             self._write(obj.arguments[1:2]) + ")"
                 
                 elif isinstance(obj, InlineText):
-                    text += self.writer.write_structure(obj.arguments[0])
+                    self.writer.output_file.write(text)
+                    self.writer.write_structure(obj.arguments[0])
+                    text = ""
                 
                 elif isinstance(obj, Subscript):
                     text += self._write(obj.arguments[:1]) + "<sub>" + \
@@ -161,19 +165,21 @@ class HTMLWriter:
         self.document = document
         self.writers = {}
     
-    def write(self, output_path, styles_path):
+    def write(self, output_path, styles_name):
     
         self.styles = {}
         
         self.output_file = open(output_path, "w")
-        self.write_header(styles_path)
+        self.write_header(styles_name)
         self.write_structure(self.document.document_structure)
         self.write_footer()
         self.output_file.close()
         
+        styles_path = os.path.join(os.path.split(output_path)[0], styles_name)
+        
         self.write_styles(open(styles_path, "w"))
     
-    def write_header(self, styles_path):
+    def write_header(self, styles_name):
     
         file_name = os.path.split(self.document.input_path)[1]
         
@@ -181,7 +187,7 @@ class HTMLWriter:
             "<html>\n"
             "<head>\n"
             "  <title>" + self.html(file_name) + "</title>\n"
-            '  <link rel="stylesheet" type="text/css" href="' + styles_path + '" />\n'
+            '  <link rel="stylesheet" type="text/css" href="' + styles_name + '" />\n'
             "</head>\n"
             "<body>\n"
             )
@@ -199,13 +205,19 @@ class HTMLWriter:
     
     def quote(self, text):
     
-        return text.replace(" ", "_")
+        new_text = ""
+        for char in text:
+            if char not in string.letters:
+                new_text += "_"
+            else:
+                new_text += char
+        return new_text
     
     def write_structure(self, structure):
     
-        if isinstance(structure, Equation):
+        if isinstance(structure, Maths):
         
-            writer = self.writers.setdefault(Equation, HTMLEquationWriter(self))
+            writer = self.writers.setdefault(Maths, HTMLMathsWriter(self))
             self.output_file.write(
                 "\n<div>\n" + writer.write(structure) + "</div>\n"
                 )
@@ -218,8 +230,32 @@ class HTMLWriter:
                 writer.write(structure) + "</p>\n"
                 )
         
+        elif isinstance(structure, TitledStructure):
+        
+            # Show the first element inside the structure using the structure's
+            # own style.
+            try:
+                heading = structure.objects[0]
+                if isinstance(heading, Text):
+                    writer = self.writers.setdefault(Text, HTMLTextWriter(self))
+                    self.output_file.write(
+                        '<p class="%s">\n' % self.quote(structure.style.name) + \
+                        writer.write(heading) + "</p>\n"
+                        )
+                else:
+                    print ("Unexpected structure (%s) in place of text "
+                           "heading at %x") % (heading, structure.location)
+                
+                # Descend into the structure.
+                for obj in structure.objects[1:]:
+                    self.write_structure(obj)
+            
+            except IndexError:
+                print "Incomplete/empty structure at %x" % structure.location
+        
         elif isinstance(structure, Structure):
         
+            # Descend into the structure, if appropriate.
             for obj in structure.objects:
                 self.write_structure(obj)
     
