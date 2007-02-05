@@ -144,7 +144,7 @@ class Text(Object):
         styles.append(BaseText(self.text[current:]))
         return prefix + styles
 
-class Equation(Object):
+class Maths(Object):
 
     command = {
         0x06: "division", 0x09: "inline text",
@@ -295,6 +295,24 @@ class StyleData(Object, StyleInfo):
         self.metadata = metadata
         self.location = location
 
+
+# Picture data objects
+
+class PictureData(Object):
+
+    def __init__(self, data, location):
+    
+        self.data = data
+        self.location = location
+
+class DrawFile(PictureData):
+
+    pass
+
+
+# Structures that are used to hold other objects - chapters, sections,
+# tables, etc.
+
 class Structure(Object):
 
     def __init__(self, style, metadata, location):
@@ -351,6 +369,38 @@ class StructureIterator:
     def replace(self, item):
     
         self.structure.__replace__(self.previous, item)
+
+class Document(Structure):
+
+    pass
+
+class TitledStructure(Structure):
+
+    pass
+
+class Chapter(TitledStructure):
+
+    pass
+
+class Section(TitledStructure):
+
+    pass
+
+class List(Structure):
+
+    pass
+
+class Figure(Structure):
+
+    pass
+
+class Note_Area(Structure):
+
+    pass
+
+class Note(Structure):
+
+    pass
 
 class Matrix(Structure):
     
@@ -414,6 +464,9 @@ class Table(Matrix):
 
     pass
 
+
+# Other objects
+
 class Reference:
 
     def __init__(self, document, table, table_position, unknown):
@@ -435,13 +488,24 @@ class Reference:
         except (KeyError, IndexError):
             return "<Reference %i:%i:%i>" % (self.table, self.table_position, self.unknown)
 
-class PictureData(Object):
 
-    def __init__(self, data, location):
+# Factory objects
+
+def ObjectFactory(object_type):
+
+    types = {
+        0: Document,
+        1: Chapter,
+        2: Section,
+        3: List,
+        4: Figure,
+        5: Table,
+        6: Maths,
+        7: Picture,
+        8: Text,
+        23: Note_Area,
+        24: Note,
+        25: Matrix
+        }
     
-        self.data = data
-        self.location = location
-
-class DrawFile(PictureData):
-
-    pass
+    return types.get(object_type, Structure)

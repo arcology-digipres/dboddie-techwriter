@@ -89,7 +89,7 @@ class Document:
     files.
     """
     
-    def __init__(self, input_path, output_path):
+    def __init__(self, input_path):
     
         self.input_path = input_path
         self.input_file = open(input_path, "rb")
@@ -99,6 +99,9 @@ class Document:
         self.structures = {}
         self.data = {}
         self.objects = {}
+        
+        # Read and parse the file.
+        self.read()
     
     def dereference(self, table, table_position, unknown = 0):
     
@@ -334,7 +337,7 @@ class Document:
             # language in use.
             
             if style.type == style.Maths:
-                definition = Equation(self, style, text, metadata, start)
+                definition = Maths(self, style, text, metadata, start)
             elif style.type == style.Picture:
                 definition = Picture(self, style, length, metadata, start)
             elif style.type == style.Matrix:
@@ -456,7 +459,9 @@ class Document:
             metadata = self.input_file.read(finish - start - offset)
             
             if metadata:
-                definition = Structure(style, metadata, start)
+            
+                StructureClass = ObjectFactory(structure_type)
+                definition = StructureClass(style, metadata, start)
                 
                 # The first half word appears to be the number of structures.
                 pieces = self.read_word(metadata[:2] + "\x00\x00")
@@ -630,28 +635,6 @@ class Document:
         
         return styles
     
-    def resolve_references(self, parent = None):
-    
-        if parent is None:
-            try:
-                parent = self.document_structure
-            except AttributeError:
-                return
-        
-        it = iter(parent)
-        try:
-            while True:
-            
-                ref = it.next()
-                obj = ref.dereference()
-                it.replace(obj)
-                
-                if isinstance(obj, Structure):
-                    self.resolve_references(obj)
-        
-        except StopIteration:
-            pass
-    
     def close(self):
     
         self.input_file.close()
@@ -678,4 +661,4 @@ class Document:
                         style = obj.style.name
                 else:
                     style = ""
-                print indent * "  ", obj, style
+                print (indent + 1) * "  ", obj, style
