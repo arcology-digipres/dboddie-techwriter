@@ -2,6 +2,7 @@
 
 import struct
 
+import objects
 from objects import *
 
 
@@ -390,9 +391,16 @@ class Document:
         
         name = text[:length]
         
+        # The data after the name appears to refer to an identifier that
+        # may be used elsewhere in the document. Not all style definitions
+        # have this identifier, however.
+        
+        ###
+        
         for style in self.structures["styles"].values():
             if style.pair == (length, identifier) and name == style.name:
                 # The definition contains information about this style.
+                #print name, style.name
                 break
         
         # Read the metadata after the offset.
@@ -458,11 +466,11 @@ class Document:
             # Read the metadata after the offset.
             metadata = self.input_file.read(finish - start - offset)
             
+            StructureClass = ObjectFactory(structure_type)
+            definition = StructureClass(style, metadata, start)
+            
             if metadata:
             
-                StructureClass = ObjectFactory(structure_type)
-                definition = StructureClass(style, metadata, start)
-                
                 # The first half word appears to be the number of structures.
                 pieces = self.read_word(metadata[:2] + "\x00\x00")
                 
@@ -487,6 +495,12 @@ class Document:
                 objects.reverse()
                 for obj in objects:
                     definition.add_object(obj)
+            
+            else:
+            
+                # Some documents (such as the Alfven document) contain structures
+                # without metadata.
+                pass
         
         elif data[8:12] == "Draw":
         
@@ -501,9 +515,11 @@ class Document:
             
             definition = self.read_style_definition(start, length, offset, finish)
         
-        # Store the location of the object in the objects dictionary.
-        self.objects[start + offset] = definition
-        definition.extent = finish - start - offset
+        if definition:
+        
+            # Store the location of the object in the objects dictionary.
+            self.objects[start + offset] = definition
+            definition.extent = finish - start - offset
         
         return definition
 
@@ -579,8 +595,15 @@ class Document:
             if found:
                 area.references.append(found)
             
-            if address == document_block and len(found) != 0:
-                self.document_structure = self.structures["structures"][found[0]]
+            if address == document_block:
+            
+                structures = map(lambda found_addr:
+                    self.structures["structures"][found_addr], found)
+                documents = filter(lambda structure:
+                    isinstance(structure, objects.Document), structures)
+                
+                if len(documents) != 0:
+                    self.document_structure = documents[-1]
         
         area.read_contents()
         return area
