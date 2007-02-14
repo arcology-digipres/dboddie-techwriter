@@ -128,12 +128,24 @@ class Text(Object):
             
             styles.append(BaseText(self.text[current:offset]))
             
+            # Use either the first or the second table value, but probably
+            # not both, to figure out what the style information means. ###
+            
             if table[1] == 1:
+                ### In the Petschek document, the effect may be defined as the
+                # entry[1] element of the table in the area at 0x7da2 (offset
+                # 6 in the main table).
+                
+                # The last byte of the metadata of the referenced style may
+                # contain information about which effect is to be used.
                 styles.append(Effect(self.text[offset:offset + length], entry))
             
             else:
                 if table[1] == 2:
                     styles.append(Reference(self.document, table[1], entry[1], 0).dereference())
+                elif table[0] == 3:
+                    # Looks like a page number.
+                    print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
                 else:
                     print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
                 
