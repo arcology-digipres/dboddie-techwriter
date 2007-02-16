@@ -1,3 +1,5 @@
+from TechWriter.objects import *
+
 class HTMLWriter:
 
     with_bytes = False
@@ -22,7 +24,7 @@ class HTMLWriter:
             self.write_references(data, output_file)
         elif isinstance(data, Target):
             self.write_target(data, output_file)
-        elif isinstance(data, Equation):
+        elif isinstance(data, Maths):
             self.write_equation(data, output_file)
         elif isinstance(data, Reference):
             obj = data.dereference()
