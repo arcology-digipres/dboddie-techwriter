@@ -12,6 +12,7 @@ class LaTeXObject:
     charmap = {}
     
     text_charmap = {
+        0x91: r"'",
         0x94: r"``",
         0x95: r"''",
         0x97: r"\textemdash ",
@@ -60,7 +61,8 @@ class LaTeXTextWriter(LaTeXObject):
         LaTeXObject.__init__(self, writer)
         self.charmap = self.text_charmap.copy()
         for key, value in self.maths_charmap.items():
-            self.charmap[key] = "$"+value+"$"
+            if key not in self.charmap:
+                self.charmap[key] = "$"+value+"$"
     
     def write(self, obj):
     
@@ -74,7 +76,8 @@ class LaTeXTextWriter(LaTeXObject):
                 self.write_output(self.markup(obj.text))
             
             elif isinstance(obj, Effect):
-                self.write_output('\n%% %i, %i, %i\n' % obj.identifier)
+                if obj.style and hasattr(obj.style, "name"):
+                    self.write_output('\n%% %s\n' % obj.style.name)
                 self.write_output(self.markup(obj.text))
             
             elif isinstance(obj, Object):
@@ -121,7 +124,8 @@ class LaTeXMathsWriter(LaTeXObject):
         LaTeXObject.__init__(self, writer)
         self.charmap = self.maths_charmap.copy()
         for key, value in self.text_charmap.items():
-            self.charmap[key] = "\\textrm{"+value+"}"
+            if key not in self.charmap:
+                self.charmap[key] = "\\textrm{"+value+"}"
     
     def decode(self, text):
     
@@ -240,15 +244,17 @@ class LaTeXWriter(LaTeXObject):
     
         if isinstance(structure, Maths):
         
-            writer = self.writers.setdefault(Maths, LaTeXMathsWriter(self))
-            if inline:
-                command = "$"
-            else:
-                command = "$$"
+            if inline and structure.parse() != []:
             
-            self.output_file.write("\n" + command + "\n")
-            writer.write(structure)
-            self.output_file.write("\n" + command + "\n")
+                writer = self.writers.setdefault(Maths, LaTeXMathsWriter(self))
+                if inline:
+                    command = "$"
+                else:
+                    command = "$$"
+                
+                self.output_file.write("\n" + command + "\n")
+                writer.write(structure)
+                self.output_file.write("\n" + command + "\n")
         
         elif isinstance(structure, Text):
         
