@@ -135,10 +135,12 @@ class Text(Object):
                 ### In the Petschek document, the effect may be defined as the
                 # entry[1] element of the table in the area at 0x7da2 (offset
                 # 6 in the main table).
+                style_data = Reference(self.document, 6, entry[1], 0).dereference()
+                styles.append(Effect(self.text[offset:offset + length], style_data))
                 
                 # The last byte of the metadata of the referenced style may
                 # contain information about which effect is to be used.
-                styles.append(Effect(self.text[offset:offset + length], entry))
+                #styles.append(Effect(self.text[offset:offset + length], entry))
             
             else:
                 if table[1] == 2:
