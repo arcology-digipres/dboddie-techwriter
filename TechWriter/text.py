@@ -3,28 +3,45 @@
 
 class Effect:
 
-    def __init__(self, text, identifier = None):
+    def __init__(self, text, style = None):
     
         self.text = text
-        self.identifier = identifier
+        self.style = style
+    
+    def __repr__(self):
+    
+        if hasattr(self.style, "name"):
+            name = self.style.name or "untitled"
+        else:
+            name = "no"
+        return "<Effect ("+name+" style): "+repr(self.text)+">"
 
 class BaseText(Effect):
 
-    pass
+    def __repr__(self):
+    
+        return "<BaseText: "+repr(self.text)+">"
 
 class Italic(Effect):
 
-    pass
+    def __repr__(self):
+    
+        return "<Italic: "+repr(self.text)+">"
 
 class Bold(Effect):
 
-    pass
+    def __repr__(self):
+    
+        return "<Bold: "+repr(self.text)+">"
 
 class MathPhys(Effect):
 
-    pass
+    def __repr__(self):
+    
+        return "<MathPhys: "+repr(self.text)+">"
 
 class Greek(Effect):
 
-    pass
-
+    def __repr__(self):
+    
+        return "<Greek: "+repr(self.text)+">"
