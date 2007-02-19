@@ -528,6 +528,19 @@ class Document:
         self.input_file.seek(start, 0)
         initial_data = self.input_file.read(0x88)
         
+        # In the initial data, there are a number of measurements that appear
+        # to correspond to page size and margins.
+        top_left_offset = (self.read_word(initial_data[0x44:0x48]),
+                           self.read_word(initial_data[0x48:0x4c]))
+        bottom_right_offset = (self.read_word(initial_data[0x4c:0x50]),
+                               self.read_word(initial_data[0x50:0x54]))
+        printable_dimensions = (self.read_word(initial_data[0x6c:0x70]),
+                                self.read_word(initial_data[0x70:0x74]))
+        crop_offsets = (self.read_word(initial_data[0x74:0x78]),
+                        self.read_word(initial_data[0x78:0x7c]))
+        paper_dimensions = (self.read_word(initial_data[0x7c:0x80]),
+                                self.read_word(initial_data[0x80:0x84]))
+        
         # Assume that there is a table 0x88 bytes into this area.
         data = ""
         first, bytes = self.read_word()
