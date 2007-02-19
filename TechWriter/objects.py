@@ -89,7 +89,7 @@ class Picture(Object):
             # The length of the data (not stored since it appears to be
             # padding) is actually the index into the table of the area
             # containing all the picture data.
-            offset = length
+            offset = self.length
             return self.document.structures["pictures"][offset]
         
         except IndexError:
@@ -308,6 +308,55 @@ class StyleData(Object, StyleInfo):
         self.text = text
         self.metadata = metadata
         self.location = location
+    
+    def info(self):
+    
+        style_type = ord(self.metadata[5])
+        
+        if (style_type & 1) != 0:
+            # Font change
+            next = 13
+            font = True
+            length = ord(self.metadata[3])
+        else:
+            next = 12
+            font = False
+        
+        if (style_type & 2) != 0:
+        
+            font_height = self.read_half_word(self.metadata[next:next+2])
+            font_height /= 4096.0
+            font_width = self.read_half_word(self.metadata[next+2:next+4])
+            font_width /= 4096.0
+            next += 4
+        
+        if font:
+        
+            next += 1
+            font_name = self.metadata[next:next + length]
+        
+        if style_type & 4:
+        
+            bold = (ord(self.metadata[-1]) & 0x04) != 0
+            italic = (ord(self.metadata[-1]) & 0x08) != 0
+        
+        if style_type & 0x10: # Maybe 0x18
+        
+            upper_case = (ord(self.metadata[-1]) & 0x0f) == 1
+            lower_case = (ord(self.metadata[-1]) & 0x0f) == 2
+            initial_caps = (ord(self.metadata[-1]) & 0x0f) == 3
+        
+        if (ord(self.metadata[7]) & 0x04) != 0:
+        
+            country = ord(self.metadata[-1])
+        
+        if (ord(self.metadata[7]) & 0x08) != 0:
+        
+            red = ord(self.metadata[-3])
+            green = ord(self.metadata[-2])
+            blue = ord(self.metadata[-1])
+        
+        print locals()
 
 
 # Picture data objects
