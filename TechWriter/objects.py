@@ -136,7 +136,14 @@ class Text(Object):
                 # entry[1] element of the table in the area at 0x7da2 (offset
                 # 6 in the main table).
                 style_data = Reference(self.document, 6, entry[1], 0).dereference()
-                styles.append(Effect(self.text[offset:offset + length], style_data))
+                if isinstance(style_data, StyleData):
+                    styles.append(Effect(self.text[offset:offset + length], style_data))
+                else:
+                    ### In the Models document, the first letter in the last
+                    # paragraph uses an inline style that we can't find.
+                    # This fallback prevents an InvalidPair object from being
+                    # used with an Effect and causing problems later.
+                    styles.append(BaseText(self.text[offset:offset + length]))
                 
                 # The last byte of the metadata of the referenced style may
                 # contain information about which effect is to be used.
@@ -309,7 +316,262 @@ class StyleData(Object, StyleInfo):
         self.metadata = metadata
         self.location = location
     
+    def id(self):
+        return self.name or oct(self.location)
+    
     def info(self):
+    
+        if not self.metadata:
+            return None
+        
+        if self.type == 0:
+            return self._info_document()
+        elif self.type == 1:
+            return self._info_chapter()
+        elif self.type == 2:
+            return self._info_section()
+        elif self.type == 3:
+            return self._info_list()
+        elif self.type == 4:
+            return self._info_figure()
+        elif self.type == 5:
+            return self._info_table()
+        elif self.type == 6:
+            return self._info_maths()
+        elif self.type == 7:
+            return self._info_picture()
+        elif self.type == 8:
+            return self._info_paragraph()
+        elif self.type == 23:
+            return self._info_note_area()
+        elif self.type == 24:
+            return self._info_note()
+        elif self.type == 25:
+            return self._info_matrix()
+    
+    def _info_document(self):
+    
+        alignment = ord(self.metadata[0x33])
+        if alignment == 0:
+            alignment = "left"
+        elif alignment == 1:
+            alignment = "centre"
+        elif alignment == 2:
+            alignment = "right"
+        elif alignment == 3:
+            alignment = "full justify"
+        elif alignment == 5:
+            alignment = "force full"
+        
+        auto_hyphenation = ord(self.metadata[0x3a]) == 1
+        auto_indentation = ord(self.metadata[0x3c]) == 1
+        
+        space_before = ord(self.metadata[0x3d])/10.0 # pt
+        space_after = ord(self.metadata[0x3f])/10.0 # pt
+        
+        fixed_line_height = ord(self.metadata[0x39]) == 1
+        line_height = ord(self.metadata[0x31])/10.0 # pt
+        custom_line_height = line_height != 0
+        
+        if ord(self.metadata[7]) & 0x40:
+        
+            border_info = ord(self.metadata[0x41])
+            # 1 top, 2 left, 8 right, 4 bottom, 0x80 shadow
+            if border_info & 0x80:
+                border_style = "shadow"
+            else:
+                border_style = "box"
+            
+            border_sides = {"top": (border_info & 1) != 0,
+                            "left": (border_info & 2) != 0,
+                            "right": (border_info & 4) != 0,
+                            "bottom": (border_info & 8) != 0}
+            
+            border_merge = (border_info & 0x10) != 0
+            
+            border_width = self.read_half_word(self.metadata[0x42:0x44])/10000.0 # pt
+            
+            nested_border = ord(self.metadata[0x45])
+            if nested_border == 1:
+                # No inner border
+                outer_border_width = border_width
+            elif nested_border == 2:
+                inner_border_width = outer_border_width = border_width
+            elif nested_border == 3:
+                inner_border_width = border_width * 2
+                outer_border_width = border_width
+            elif nested_border == 4:
+                inner_border_width = border_width
+                outer_border_width = border_width * 2
+            # Read border definitions.
+            # 0x42 - 0x48
+            next += 5
+        
+        # After the font definition.
+        next = 0 ###
+        heading_position = self.metadata[next + 6]
+        if heading_position == 0:
+            heading_position = "over text"
+        elif heading_position == 1:
+            heading_position = "left of text"
+        elif heading_position == 2:
+            heading_position = "over both columns"
+        elif heading_position == 3:
+            heading_position = "over left column"
+        
+        roman_numbers = ord(self.metadata[next + 0x22]) == 1
+        
+        columns = ord(self.metadata[0x21])
+        if columns > 1 or heading_position == "over left column":
+        
+            column_separation = self.read_half_word(self.metadata[0x1d:0x1f])/625.0 # pt
+            column_justify = ord(self.metadata[next + 2]) == 1
+            column_border_width = self.read_half_word(self.metadata[next+10:next+12])/10000.0 # pt
+            column_balanced = ord(self.metadata(next + 14)) == 1
+            column_nested_border = ord(self.metadata(next + 13))
+            if column_nested_border == 1:
+                # No inner border
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 2:
+                column_inner_border_width = column_outer_border_width = column_border_width
+            elif column_nested_border == 3:
+                column_inner_border_width = column_border_width * 2
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 4:
+                column_inner_border_width = column_border_width
+                column_outer_border_width = column_border_width * 2
+        
+        # The document style where headings are to the left of the content
+        # contains more information after the usual end of the style.
+        
+        return locals()
+    
+    def _info_chapter(self):
+    
+        roman_numbers = ord(self.metadata[0x43]) == 1
+        
+        next = 0x1a
+        if ord(self.metadata[5]) & 0x40:
+        
+            line_height = ord(self.metadata[next])/10.0 # pt
+            fixed_line_height = ord(self.metadata[next + 2]) == 1
+            next += 3
+        
+        auto_hyphenation = ord(self.metadata[next]) == 1
+        auto_indentation = ord(self.metadata[next + 1]) == 1
+        space_before = ord(self.metadata[next + 2])/10.0 # pt
+        space_after = ord(self.metadata[next + 4])/10.0 # pt
+        
+        if ord(self.metadata[7]) & 0x40:
+        
+            border_info = ord(self.metadata[next + 2])
+            # 1 top, 2 left, 8 right, 4 bottom, 0x80 shadow
+            if border_info & 0x80:
+                border_style = "shadow"
+            else:
+                border_style = "box"
+            
+            border_sides = {"top": (border_info & 1) != 0,
+                            "left": (border_info & 2) != 0,
+                            "right": (border_info & 4) != 0,
+                            "bottom": (border_info & 8) != 0}
+            
+            border_merge = (border_info & 0x10) != 0
+            
+            border_width = self.read_half_word(self.metadata[next+3:next+5])/10000.0 # pt
+            
+            nested_border = ord(self.metadata[next + 6])
+            if nested_border == 1:
+                # No inner border
+                outer_border_width = border_width
+            elif nested_border == 2:
+                inner_border_width = outer_border_width = border_width
+            elif nested_border == 3:
+                inner_border_width = border_width * 2
+                outer_border_width = border_width
+            elif nested_border == 4:
+                inner_border_width = border_width
+                outer_border_width = border_width * 2
+            next += 5
+        
+        page_alignment = ord(self.metadata[next + 0x19])
+        if page_alignment == 0:
+            page_alignment = "immediately"
+            # 0x37-0x3b == 0xfffffffe
+        elif page_alignment == 1:
+            if ord(self.metadata[next + 0x1d]) == 0:
+                page_alignment = "on next page"
+            elif ord(self.metadata[next + 0x1d]) == 1:
+                page_alignment = "on right hand page"
+            elif self.read_word(self.metadata[next + 0x1d:next + 0x21]) == 0xffffffff:
+                page_alignment = "on left hand page"
+        
+        heading_position = self.metadata[next + 0x0d]
+        if heading_position == 0:
+            heading_position = "over text"
+        elif heading_position == 1:
+            heading_position = "left of text"
+        elif heading_position == 2:
+            heading_position = "over both columns"
+        elif heading_position == 3:
+            heading_position = "over left column"
+        
+        if ord(self.metadata[6]) & 0x80:
+        
+            # Multiple columns
+            columns = ord(self.metadata[0x15])
+            column_separation = self.read_half_word(self.metadata[0x11:0x13])/625.0 # pt
+            column_balanced = ord(self.metadata[next + 0x15]) == 1
+            column_justify = ord(self.metadata[next + 9]) == 1
+            column_border_width = self.read_half_word(self.metadata[next+0x11:next+0x13])/10000.0 # pt
+            column_nested_border = ord(self.metadata[next + 0x14])
+            if column_nested_border == 1:
+                # No inner border
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 2:
+                column_inner_border_width = column_outer_border_width = column_border_width
+            elif column_nested_border == 3:
+                column_inner_border_width = column_border_width * 2
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 4:
+                column_inner_border_width = column_border_width
+                column_outer_border_width = column_border_width * 2
+        
+        auto_numbering = (ord(self.metadata[next + 7]) & 1) == 1
+        
+        if auto_numbering:
+        
+            # The prefix is appended to the style definition.
+            pass
+        
+        return locals()
+    
+    def _info_section(self):
+    
+        return locals()
+    
+    def _info_list(self):
+    
+        if ord(self.metadata[0x27]) == 0x01:
+            item_type = "numbered"
+        elif ord(self.metadata[0x27]) == 0x02:
+            item_type = "custom"
+        else: # 0x8f
+            item_type = "bullet"
+        
+        font_name_length = ord(self.metadata[4])
+        
+        return locals()
+    
+    def _info_figure(self):
+    
+    def _info_table(self):
+    
+    def _info_maths(self):
+    
+    def _info_picture(self):
+    
+    def _info_paragraph(self):
     
         style_type = ord(self.metadata[5])
         
@@ -356,7 +618,13 @@ class StyleData(Object, StyleInfo):
             green = ord(self.metadata[-2])
             blue = ord(self.metadata[-1])
         
-        print locals()
+        return locals()
+    
+    def _info_note_area(self):
+    
+    def _info_note(self):
+    
+    def _info_matrix(self):
 
 
 # Picture data objects
