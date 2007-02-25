@@ -48,7 +48,8 @@ class HTMLTextWriter(HTMLObject):
                 text += self.markup(obj.text)
             
             elif isinstance(obj, Effect):
-                text += '<span class="%i%i%i">' % obj.identifier + \
+                style_data = obj.style
+                text += '<span class="%s">' % style_data.id() + \
                         self.markup(obj.text) + "</span>"
             
             elif isinstance(obj, Object):
@@ -263,7 +264,18 @@ class HTMLWriter:
     
         for style in self.document.styles:
         
+            style_data = style.definition
+            info = style_data.info()
+            lines = []
+            
+            if info.get("bold", False) or "Bold" in info.get("font_name", ""):
+                lines.append("font-weight: bold")
+            
+            if info.get("italic", False) or "Italic" in info.get("font_name", ""):
+                lines.append("font-style: italic")
+            
             styles_file.write(
-                ".%s {\n" % self.quote(style.name) +
-                "}\n\n"
+                ".%s {\n" % self.quote(style_data.id()) +
+                "\n;".join(lines) +
+                "\n}\n\n"
                 )
