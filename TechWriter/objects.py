@@ -506,16 +506,6 @@ class StyleData(Object, StyleInfo):
             elif self.read_word(self.metadata[next + 0x1d:next + 0x21]) == 0xffffffff:
                 page_alignment = "on left hand page"
         
-        heading_position = self.metadata[next + 0x0d]
-        if heading_position == 0:
-            heading_position = "over text"
-        elif heading_position == 1:
-            heading_position = "left of text"
-        elif heading_position == 2:
-            heading_position = "over both columns"
-        elif heading_position == 3:
-            heading_position = "over left column"
-        
         if ord(self.metadata[6]) & 0x80:
         
             # Multiple columns
@@ -573,50 +563,210 @@ class StyleData(Object, StyleInfo):
     
     def _info_paragraph(self):
     
+        return self._read_font_info()
+    
+    def _read_font_info(self, start = 12):
+    
+        if self.type == 1:
+            left_margin = self.read_word(self.metadata[9:12] + "\x00")
+            right_margin = self.read_word(self.metadata[13:16] + "\x00")
+            next = 0x11
+        else:
+            next = start
+        
+        if ord(self.metadata[6]) & 0x80:
+        
+            # Multiple columns
+            columns = ord(self.metadata[next + 4])
+            column_separation = self.read_word(self.metadata[next:next+4])/10000.0 # pt
+            
+            next += 8
+        
         style_type = ord(self.metadata[5])
         
-        if (style_type & 1) != 0:
+        if style_type & 1:
             # Font change
-            next = 13
+            next += 2 # 14
             font = True
             length = ord(self.metadata[3])
         else:
-            next = 12
             font = False
         
-        if (style_type & 2) != 0:
+        if style_type & 2:
         
             font_height = self.read_half_word(self.metadata[next:next+2])
-            font_height /= 4096.0
+            font_height /= 16.0
             font_width = self.read_half_word(self.metadata[next+2:next+4])
-            font_width /= 4096.0
+            font_width /= 16.0
+            next += 4 # including a following zero byte
+        
+        if style_type & 4:
+        
+            effect = ord(self.metadata[next])
+            bold = (effect & 0x04) != 0
+            italic = (effect & 0x08) != 0
+            auto_kern = (effect & 0x40) != 0
+            next += 1
+        
+        if style_type & 0x10: # Maybe 0x18
+        
+            upper_case = (ord(self.metadata[next]) & 0x0f) == 1
+            lower_case = (ord(self.metadata[next]) & 0x0f) == 2
+            initial_caps = (ord(self.metadata[next]) & 0x0f) == 3
+            next += 1
+        
+        if ord(self.metadata[5]) & 0x40:
+        
+            # Line height information from Chapter styles
+            line_height = ord(self.metadata[next])/10.0 # pt
+            next += 2
+        
+        if ord(self.metadata[5]) & 0x20:
+        
+            # Alignment
+            alignment = ord(self.metadata[next])
+            if alignment == 0:
+                alignment = "left"
+            elif alignment == 1:
+                alignment = "centre"
+            elif alignment == 2:
+                alignment = "right"
+            elif alignment == 3:
+                alignment = "full justify"
+            elif alignment == 5:
+                alignment = "force full"
+            next += 1
+        
+        if ord(self.metadata[5]) & 0x40:
+        
+            fixed_line_height = ord(self.metadata[next]) == 1
+            next += 1
+        
+        if (ord(self.metadata[7]) & 0x02) != 0:
+        
+            auto_hyphenation = ord(self.metadata[next]) == 1
+            next += 1
+        
+        if (ord(self.metadata[7]) & 0x04) != 0:
+        
+            country = ord(self.metadata[next])
+            next += 1
+        
+        if self.type == 1:
+        
+            next += 1
+            # Chapter styles
+            space_before = ord(self.metadata[next])/10.0 # pt
+            next += 2
+            space_after = ord(self.metadata[next])/10.0 # pt
+            next += 2
+        
+        if ord(self.metadata[7]) & 0x40:
+        
+            border_info = ord(self.metadata[next])
+            # 1 top, 2 left, 8 right, 4 bottom, 0x80 shadow
+            if border_info & 0x80:
+                border_style = "shadow"
+            else:
+                border_style = "box"
+            
+            border_sides = {"top": (border_info & 1) != 0,
+                            "left": (border_info & 2) != 0,
+                            "right": (border_info & 4) != 0,
+                            "bottom": (border_info & 8) != 0}
+            
+            border_merge = (border_info & 0x10) != 0
+            
+            border_width = self.read_half_word(self.metadata[next+1:next+3])/10000.0 # pt
+            
+            nested_border = ord(self.metadata[next + 4])
+            if nested_border == 1:
+                # No inner border
+                outer_border_width = border_width
+            elif nested_border == 2:
+                inner_border_width = outer_border_width = border_width
+            elif nested_border == 3:
+                inner_border_width = border_width * 2
+                outer_border_width = border_width
+            elif nested_border == 4:
+                inner_border_width = border_width
+                outer_border_width = border_width * 2
+            
+            next += 5
+        
+        if (ord(self.metadata[7]) & 0x08) != 0:
+        
+            red = ord(self.metadata[next + 1])
+            green = ord(self.metadata[next + 2])
+            blue = ord(self.metadata[next + 3])
             next += 4
         
         if font:
         
-            next += 1
             font_name = self.metadata[next:next + length]
+            next += length
         
-        if style_type & 4:
+        next += 4
         
-            bold = (ord(self.metadata[-1]) & 0x04) != 0
-            italic = (ord(self.metadata[-1]) & 0x08) != 0
+        if ord(self.metadata[6]) & 0x80:
         
-        if style_type & 0x10: # Maybe 0x18
+            column_justified = ord(self.metadata[next]) == 1
+            next += 4
+            
+            heading_position = self.metadata[next]
+            if heading_position == 0:
+                heading_position = "over text"
+            elif heading_position == 1:
+                heading_position = "left of text"
+            elif heading_position == 2:
+                heading_position = "over both columns"
+            elif heading_position == 3:
+                heading_position = "over left column"
+            next += 4
+            
+            column_border_width = self.read_half_word(self.metadata[next:next+2])/10000.0 # pt
+            column_nested_border = ord(self.metadata[next + 3])
+            if column_nested_border == 1:
+                # No inner border
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 2:
+                column_inner_border_width = column_outer_border_width = column_border_width
+            elif column_nested_border == 3:
+                column_inner_border_width = column_border_width * 2
+                column_outer_border_width = column_border_width
+            elif column_nested_border == 4:
+                column_inner_border_width = column_border_width
+                column_outer_border_width = column_border_width * 2
+            next += 4
+            
+            column_balanced = ord(self.metadata[next]) == 1
+            next += 4
         
-            upper_case = (ord(self.metadata[-1]) & 0x0f) == 1
-            lower_case = (ord(self.metadata[-1]) & 0x0f) == 2
-            initial_caps = (ord(self.metadata[-1]) & 0x0f) == 3
+        if self.type == 1:
         
-        if (ord(self.metadata[7]) & 0x04) != 0:
+            # Chapter page alignment
+            page_alignment = ord(self.metadata[next])
+            if page_alignment == 0:
+                page_alignment = "immediately"
+                # 0x37-0x3b == 0xfffffffe
+            elif page_alignment == 1:
+                if ord(self.metadata[next + 4]) == 0:
+                    page_alignment = "on next page"
+                elif ord(self.metadata[next + 4]) == 1:
+                    page_alignment = "on right hand page"
+                elif self.read_word(self.metadata[next + 4:next + 8]) == 0xffffffff:
+                    page_alignment = "on left hand page"
+            
+            next += 8
         
-            country = ord(self.metadata[-1])
+        if ord(self.metadata[0]) & 0x02:
         
-        if (ord(self.metadata[7]) & 0x08) != 0:
-        
-            red = ord(self.metadata[-3])
-            green = ord(self.metadata[-2])
-            blue = ord(self.metadata[-1])
+            # Tab information at the end.
+            next += 16
+            
+            # Looks like a word containing a 3-byte length, two other words
+            # containing identifiers or flags, a zero word, then another
+            # definition.
         
         return locals()
     
