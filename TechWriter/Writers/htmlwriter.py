@@ -208,7 +208,7 @@ class HTMLWriter:
     
         new_text = ""
         for char in text:
-            if char not in string.letters:
+            if char not in string.letters + string.digits:
                 new_text += "_"
             else:
                 new_text += char
@@ -262,9 +262,11 @@ class HTMLWriter:
     
     def write_styles(self, styles_file):
     
-        for style in self.document.styles:
+        for style_data in self.document.definitions:
         
-            style_data = style.definition
+            if not isinstance(style_data, StyleData):
+                continue
+            
             info = style_data.info()
             lines = []
             
