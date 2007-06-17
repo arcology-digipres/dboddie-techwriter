@@ -322,8 +322,8 @@ class StyleData(Object, StyleInfo):
     def info(self):
     
         if not self.metadata:
-            return None
-        
+            return {}
+        """
         if self.type == 0:
             return self._info_document()
         elif self.type == 1:
@@ -348,6 +348,13 @@ class StyleData(Object, StyleInfo):
             return self._info_note()
         elif self.type == 25:
             return self._info_matrix()
+        """
+        if self.type == 1:
+            return self._read_font_info()
+        elif self.type == 8:
+            return self._read_font_info()
+        else:
+            return {}
     
     def _info_document(self):
     
@@ -554,12 +561,16 @@ class StyleData(Object, StyleInfo):
         return locals()
     
     def _info_figure(self):
+        return locals()
     
     def _info_table(self):
+        return locals()
     
     def _info_maths(self):
+        return locals()
     
     def _info_picture(self):
+        return locals()
     
     def _info_paragraph(self):
     
@@ -568,10 +579,12 @@ class StyleData(Object, StyleInfo):
     def _read_font_info(self, start = 12):
     
         if self.type == 1:
+            # Chapter
             left_margin = self.read_word(self.metadata[9:12] + "\x00")
             right_margin = self.read_word(self.metadata[13:16] + "\x00")
             next = 0x11
-        else:
+        elif self.type == 8:
+            # Paragraph
             next = start
         
         if ord(self.metadata[6]) & 0x80:
@@ -771,10 +784,13 @@ class StyleData(Object, StyleInfo):
         return locals()
     
     def _info_note_area(self):
+        return locals()
     
     def _info_note(self):
+        return locals()
     
     def _info_matrix(self):
+        return locals()
 
 
 # Picture data objects
