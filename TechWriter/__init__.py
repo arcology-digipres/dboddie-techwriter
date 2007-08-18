@@ -22,3 +22,4 @@
 
 
 __all__ = ["document", "objects"]
+__version__ = "0.1"
