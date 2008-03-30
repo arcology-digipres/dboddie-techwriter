@@ -109,7 +109,7 @@ if __name__ == "__main__":
     matches = syntax_obj.get_args(sys.argv[1:])
     
     if len(matches) != 1:
-        sys.stderr.write("Usage: %s \n" % sys.argv[0])
+        sys.stderr.write("Usage: %s %s\n" % (sys.argv[0], usage))
         sys.exit(1)
     
     match = matches[0]
