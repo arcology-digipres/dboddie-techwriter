@@ -49,6 +49,7 @@ class LaTeXObject:
         0xae: r"\cong ",
         0xc6: r"\leq ",
         0xc9: r"\int ",
+        0xd7: r"\times ",
         0xdb: r"\nabla ",
         0xe1: r"\tilde ",
         0xee: r"\rightarrow ",
@@ -172,7 +173,7 @@ class LaTeXMathsWriter(LaTeXObject):
                 elif isinstance(obj, Bold):
                     self.write_output("{\\bf " + self.markup(obj.text) + "}")
                 elif isinstance(obj, MathPhys):
-                    self.write_output(self.mathphys_greek.get(obj.text, obj.text))
+                    self.write_output(self.mathphys_greek.get(obj.text, self.markup(obj.text)))
                 else:
                     self.write_output(self.markup(obj.text))
             
@@ -182,6 +183,9 @@ class LaTeXMathsWriter(LaTeXObject):
                     self.write_output("\\sqrt{")
                     self._write(obj.arguments[:1])
                     self.write_output("}")
+                
+                elif isinstance(obj, Group):
+                    self._write(obj.arguments[:1])
                 
                 elif isinstance(obj, Division):
                     self.write_output("\\frac{")
@@ -266,7 +270,7 @@ class LaTeXWriter(LaTeXObject):
     
         if isinstance(structure, Maths):
         
-            if inline and structure.parse() != []:
+            if structure.parse() != []:
             
                 writer = self.writers.setdefault(Maths, LaTeXMathsWriter(self))
                 if inline:
