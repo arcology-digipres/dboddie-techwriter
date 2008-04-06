@@ -184,10 +184,46 @@ class Text(Object):
         
         styles.append(BaseText(self.text[current:]))
         return prefix + styles
+    
+    def formatting(self):
+    
+        number = self.read_half_word(self.metadata[:2])
+        if self.inline_style_data:
+            number -= 1
+        
+        pieces = []
+        end = len(self.text)
+        i = len(self.metadata) - 4
+        while i > 2 and number > 1:
+            i -= 3
+            length = self.read_word(self.metadata[i:i+3] + "\0")
+            i -= 3
+            offset = self.read_word(self.metadata[i:i+3] + "\0")
+            i -= 12
+            data = []
+            for j in range(i, i+12, 2):
+                data.append(self.read_half_word(self.metadata[j:j+2]))
+            ### Offset and length the same in Models ("In 1958 ...") so 0x005c
+            ### only appears once.
+            ### "Diffusion clearly dominates ..." also breaks the pattern
+            ### outlined above.
+            pieces.append((offset, length, data, self.text[offset:offset+length]))
+            number -= 1
+            end = offset
+        
+        pieces.reverse()
+        if end > 0:
+            i -= 4
+            i -= 3
+            length = self.read_word(self.metadata[i:i+3] + "\0")
+            pieces.insert(0, (0, length, self.text[:length]))
+        
+        return pieces
 
 class Maths(Object):
 
     command = {
+        0x05: "group",
         0x06: "division", 0x09: "inline text",
         0x26: "equation alignment",
         0x87: "subscript", 0x47: "superscript",
@@ -255,6 +291,12 @@ class Maths(Object):
                     self.commands.append(self.command[char_type])
                     i, (a1,) = self._parse(i + 4, 1)
                     text.append(Sqrt(a1))
+                
+                elif char_type == 0x05:
+                    # Group
+                    self.commands.append(self.command[char_type])
+                    i, (a1,) = self._parse(i + 4, 1)
+                    text.append(Group(a1))
                 
                 elif char_type == 0x06:
                     # Division

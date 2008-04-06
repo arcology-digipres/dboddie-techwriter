@@ -27,11 +27,15 @@ class MathsObject:
     
         self.arguments = arguments
 
-class Sqrt(MathsObject):
+class Group(MathsObject):
 
     pass
 
 class Division(MathsObject):
+
+    pass
+
+class Sqrt(MathsObject):
 
     pass
 
