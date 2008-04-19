@@ -79,6 +79,7 @@ class OOTextWriter(OOObject):
                 style_data = obj.style
                 span = Span(stylename = self.writer.styles[style_data.id()],
                             text = self.markup(obj.text))
+                element.addElement(span)
             
             elif isinstance(obj, Object):
                 self.writer.add_structure(obj)
