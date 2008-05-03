@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.3.7: http://docutils.sourceforge.net/" />
+<title>TechWriter Python Package</title>
+<meta name="author" content="David Boddie" />
+<meta name="date" content="2007-08-19" />
+<link rel="stylesheet" href="default.css" type="text/css" />
+</head>
+<body>
+<div class="document" id="techwriter-python-package">
+<h1 class="title">TechWriter Python Package</h1>
+<table class="docinfo" frame="void" rules="none">
+<col class="docinfo-name" />
+<col class="docinfo-content" />
+<tbody valign="top">
+<tr><th class="docinfo-name">Author:</th>
+<td><a class="first last reference" href="mailto:david&#64;boddie.org.uk">David Boddie</a></td></tr>
+<tr><th class="docinfo-name">Date:</th>
+<td>2007-08-19</td></tr>
+</tbody>
+</table>
+<p><em>Note: This text is marked up using reStructuredText formatting. It should be
+readable in a text editor but can be processed to produce versions of this
+document in other formats.</em></p>
+<div class="contents topic" id="contents">
+<p class="topic-title first"><a name="contents">Contents</a></p>
+<ul class="simple">
+<li><a class="reference" href="#introduction" id="id1" name="id1">Introduction</a></li>
+<li><a class="reference" href="#the-techwriter-package" id="id2" name="id2">The TechWriter Package</a></li>
+<li><a class="reference" href="#tools" id="id3" name="id3">Tools</a></li>
+<li><a class="reference" href="#license" id="id4" name="id4">License</a></li>
+</ul>
+</div>
+<div class="section" id="introduction">
+<h1><a class="toc-backref" href="#id1" name="introduction">Introduction</a></h1>
+<p><a class="reference" href="http://www.iconsupport.demon.co.uk/">TechWriter</a> is a mathematical word processor for the RISC OS platform that
+encourages authors to write documents in a structured style. Unlike other
+word processors, in which chapters and sections are created by inserting
+styled text in the appropriate places to create headings, TechWriter documents
+are collections of nested objects, representing chapters, sections, figures
+and other elements.</p>
+<p>Although this structured, object-based approach is ideal for certain kinds of
+documents and resembles other document creation systems, it is not easy to
+convert documents stored in TechWriter's file format to file formats for use
+with systems such as <a class="reference" href="http://www.latex-project.org/">LaTeX</a> and <a class="reference" href="http://www.lyx.org/">LyX</a>. TechWriter can export documents as <a class="reference" href="http://www.tug.org/">TeX</a>
+files, but this process doesn't export all the information that some users
+require, it can produce TeX markup that isn't suitable for re-use, and it
+requires that the document's author is able to use TechWriter to perform the
+conversion.</p>
+<p>This package aims to help those who want to convert documents written using
+TechWriter to other formats, extracting their contents reliably and as
+accurately as possible, by providing a package and some tools for use with the
+<a class="reference" href="http://www.python.org/">Python</a> programming language.</p>
+</div>
+<div class="section" id="the-techwriter-package">
+<h1><a class="toc-backref" href="#id2" name="the-techwriter-package">The TechWriter Package</a></h1>
+<p>A Python package is provided that provides facilities for reading TechWriter
+format files (filetype D01 on RISC OS) and extracting information about its
+structure and contents.</p>
+<ul class="simple">
+<li>The <tt class="docutils literal"><span class="pre">document</span></tt> module contains the <tt class="docutils literal"><span class="pre">Document</span></tt> class that is used to
+read TechWriter files and store information about their contents.</li>
+<li>The <tt class="docutils literal"><span class="pre">maths</span></tt> and <tt class="docutils literal"><span class="pre">text</span></tt> modules contain classes that encapsulate
+information about mathematical notation and textual effects.</li>
+<li>The <tt class="docutils literal"><span class="pre">objects</span></tt> module contains classes to represent document structures.</li>
+<li>The <tt class="docutils literal"><span class="pre">Writers</span></tt> package provides simple implementations of writers for HTML
+and LaTeX, as well as a writer that creates a summary in HTML of the
+contents of a document.</li>
+</ul>
+</div>
+<div class="section" id="tools">
+<h1><a class="toc-backref" href="#id3" name="tools">Tools</a></h1>
+<p>Currently, only a TechWriter to LaTeX convertor tool (<tt class="docutils literal"><span class="pre">tw2latex.py</span></tt>) is
+provided in the <tt class="docutils literal"><span class="pre">Tools</span></tt> directory. Tools that use the <tt class="docutils literal"><span class="pre">TechWriter</span></tt> package
+are expected to be minimal wrappers around the features of the writer modules
+they use.</p>
+</div>
+<div class="section" id="license">
+<h1><a class="toc-backref" href="#id4" name="license">License</a></h1>
+<p>The contents of this package are licensed under the GNU General Public License
+(version 2 or later):</p>
+<pre class="literal-block">
+TechWriter, a package for reading and converting TechWriter documents.
+Copyright (C) 2007  David Boddie
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program; if not, write to the Free Software Foundation, Inc.,
+51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+</pre>
+</div>
+</div>
+</body>
+</html>
