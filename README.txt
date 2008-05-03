@@ -3,7 +3,8 @@ TechWriter Python Package
 =========================
 
 :Author: `David Boddie`_
-:Date: 2007-08-19
+:Date: 2008-05-03
+:Version: 0.2
 
 *Note: This text is marked up using reStructuredText formatting. It should be
 readable in a text editor but can be processed to produce versions of this
@@ -50,42 +51,68 @@ structure and contents.
 * The ``maths`` and ``text`` modules contain classes that encapsulate
   information about mathematical notation and textual effects.
 * The ``objects`` module contains classes to represent document structures.
-* The ``Writers`` package provides simple implementations of writers for HTML
-  and LaTeX, as well as a writer that creates a summary in HTML of the
-  contents of a document.
+* The ``Writers`` package provides simple implementations of writers for HTML,
+  LaTeX and OpenDocument Text formats, as well as a writer that creates a
+  summary in HTML of the contents of a document.
+
+
+Requirements
+------------
+
+The OpenDocument Text writer depends on the odfpy_ package. This can be
+installed separately using the instructions given in the documentation for
+that package.
+
+
+Installation
+------------
+
+To install the package alongside other packages and modules in your Python
+installation, unpack the contents of the archive. At the command line, enter
+the directory containing the ``setup.py`` script and install it by typing the
+following::
+
+  python setup.py install
+
+You may need to become the root user or administrator to do this.
 
 
 Tools
 -----
 
-Currently, only a TechWriter to LaTeX convertor tool (``tw2latex.py``) is
-provided in the ``Tools`` directory. Tools that use the ``TechWriter`` package
-are expected to be minimal wrappers around the features of the writer modules
+Currently, the following convertor tools are provided in the ``Tools``
+directory. These read TechWriter files and write out one or more files in
+the appropriate formats. Tools that use the ``TechWriter`` package are
+expected to be minimal wrappers around the features of the writer modules
 they use.
+
+* ``tw2latex.py`` writes files containing LaTeX markup.
+* ``tw2html.py`` writes HTML files.
+* ``tw2odt.py`` writes files in OpenDocument Text format, suitable for
+  reading in OpenOffice.org.
 
 
 License
 -------
 
 The contents of this package are licensed under the GNU General Public License
-(version 2 or later)::
+(version 3 or later)::
 
-    TechWriter, a package for reading and converting TechWriter documents.
-    Copyright (C) 2007  David Boddie
+ TechWriter, a Python package for reading and converting TechWriter documents.
+ Copyright (C) 2007 David Boddie <david@boddie.org.uk>
 
-    This program is free software; you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation; either version 2 of the License, or
-    (at your option) any later version.
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
 
-    You should have received a copy of the GNU General Public License along
-    with this program; if not, write to the Free Software Foundation, Inc.,
-    51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
 
@@ -94,4 +121,5 @@ The contents of this package are licensed under the GNU General Public License
 .. _LyX:            http://www.lyx.org/
 .. _TeX:            http://www.tug.org/
 .. _Python:         http://www.python.org/
+.. _odfpy:          http://opendocumentfellowship.com/projects/odfpy
 .. _`David Boddie`: mailto:david@boddie.org.uk
