@@ -332,6 +332,8 @@ class OOMathsWriter(OOObject):
 
 class OpenDocumentWriter:
 
+    paragraph_styles = (StyleInfo.Document, StyleInfo.Chapter, StyleInfo.Section)
+    
     def __init__(self, document):
     
         self.document = document
@@ -410,7 +412,7 @@ class OpenDocumentWriter:
             
             info = style_data.info()
             
-            if style_data.type == style_data.Text:
+            if style_data.type in self.paragraph_styles:
                 style = odf.style.Style(name = style_data.id(), family = u"paragraph")
             else:
                 style = odf.style.Style(name = style_data.id(), family = u"text")
@@ -426,7 +428,7 @@ class OpenDocumentWriter:
                 attributes[u"fontstyle"] = u"italic"
             
             style.addElement(odf.style.TextProperties(attributes = attributes))
-            if style_data.type == style_data.Text:
+            if style_data.name == style_data.id():
                 self.opendocument.styles.addElement(style)
             else:
                 self.opendocument.automaticstyles.addElement(style)
