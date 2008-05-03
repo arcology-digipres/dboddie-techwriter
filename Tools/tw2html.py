@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 """
-tw2html.py - An HTML writer tool for the TechWriter package.
+tw2html.py - An HTML writer tool for the TechWriter Python package.
 
 Copyright (C) 2007 David Boddie <david@boddie.org.uk>
 

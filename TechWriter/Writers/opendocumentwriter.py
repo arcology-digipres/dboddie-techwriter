@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 
 """
-opendocumentwriter.py - An OpenDocument writer module for the TechWriter package.
+opendocumentwriter.py - An OpenDocument writer module for the TechWriter
+                        Python package.
 
 Copyright (C) 2008 David Boddie <david@boddie.org.uk>
 

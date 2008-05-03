@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 """
-tw2odt.py - An OpenDocument writer tool for the TechWriter package.
+tw2odt.py - An OpenDocument writer tool for the TechWriter Python package.
 
 Copyright (C) 2008 David Boddie <david@boddie.org.uk>
 
