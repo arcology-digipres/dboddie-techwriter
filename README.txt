@@ -3,8 +3,8 @@ TechWriter Python Package
 =========================
 
 :Author: `David Boddie`_
-:Date: 2008-05-03
-:Version: 0.21
+:Date: 2008-07-13
+:Version: 0.22
 
 *Note: This text is marked up using reStructuredText formatting. It should be
 readable in a text editor but can be processed to produce versions of this
