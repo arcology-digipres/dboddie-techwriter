@@ -48,6 +48,13 @@ class StyleType:
     def __repr__(self):
     
         return "<StyleType: %s (%i)>" % (self.name, self.type)
+    
+    def __eq__(self, other):
+    
+        if isinstance(other, int):
+            return self.type == other
+        else:
+            return self.name == other.name and self.type == other.type
 
 class StyleInfo:
 
