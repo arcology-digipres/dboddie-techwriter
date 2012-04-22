@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 
 import cmdsyntax
-import htmlhexdump
 import struct, sys
 
 
