@@ -393,9 +393,15 @@ class StyleData(Object, StyleInfo):
     
         if not self.metadata:
             return {}
-        """
         if self.type == 0:
             return self._info_document()
+        elif self.type == 1:
+            return self._read_font_info()
+        elif self.type == 8:
+            return self._read_font_info()
+        else:
+            return {}
+        """
         elif self.type == 1:
             return self._info_chapter()
         elif self.type == 2:
@@ -419,12 +425,6 @@ class StyleData(Object, StyleInfo):
         elif self.type == 25:
             return self._info_matrix()
         """
-        if self.type == 1:
-            return self._read_font_info()
-        elif self.type == 8:
-            return self._read_font_info()
-        else:
-            return {}
     
     def _info_document(self):
     

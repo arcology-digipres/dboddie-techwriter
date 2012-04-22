@@ -667,7 +667,7 @@ class Document:
             # the main table in the same way as document structure definitions.
             reference = Reference(self, identifier & 0xff, identifier >> 8, 0)
             
-            # Before these are three unknown bytes.
+            # Before these are two unknown bytes.
             unknown1 = data[position-4:position-2]
             # Before this is another unknown byte, usually found with the
             # string length byte.
