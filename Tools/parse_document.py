@@ -1,5 +1,26 @@
 #!/usr/bin/env python
 
+"""
+tw2html.py - A document analysis tool for the TechWriter Python package.
+
+Copyright (C) 2012 David Boddie <david@boddie.org.uk>
+
+This file is part of the TechWriter Python package.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+"""
+
 import cmdsyntax
 import struct, sys
 
@@ -1552,14 +1573,14 @@ if __name__ == "__main__":
         document = Document(input_path, output_path, with_bytes, store_data = True)
         document.read()
     except IOError:
-        sys.stderr.write("Failed to open file for reading: %s\n" % match["input file"])
+        sys.stderr.write("Failed to open file for reading: %s\n" % matches[0]["input file"])
         sys.exit(1)
     
     try:
         document.write()
         document.close()
     except IOError:
-        sys.stderr.write("Failed to write file: %s\n" % match["output HTML file"])
+        sys.stderr.write("Failed to write file: %s\n" % matches[0]["output HTML file"])
         sys.exit(1)
     
     #sys.exit()
