@@ -1,0 +1,21 @@
+BODY {
+    color: black;
+    background-color: white
+}
+
+.offset {
+     font-weight: bold
+}
+
+.unprintable {
+    color: red
+}
+
+.word-even {
+    color: blue
+}
+
+.word-odd {
+    color: black
+}
+   

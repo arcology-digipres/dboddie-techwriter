@@ -13,6 +13,9 @@ TechWriter/Writers/htmlwriter.py
 TechWriter/Writers/__init__.py
 TechWriter/Writers/latexwriter.py
 TechWriter/Writers/opendocumentwriter.py
+Tools/htmlhexdump.py
+Tools/parse_document.py
+Tools/styles.css
 Tools/tw2latex.py
 Tools/tw2html.py
 Tools/tw2odt.py
