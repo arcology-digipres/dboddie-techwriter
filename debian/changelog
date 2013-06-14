@@ -1,0 +1,5 @@
+python-techwriter (0.22.0-1) testing; urgency=low
+
+  * Initial package release.
+
+ -- David Boddie <david@boddie.org.uk>  Sat, 15 Jun 2013 00:57:07 +0200
