@@ -121,5 +121,5 @@ The contents of this package are licensed under the GNU General Public License
 .. _LyX:            http://www.lyx.org/
 .. _TeX:            http://www.tug.org/
 .. _Python:         http://www.python.org/
-.. _odfpy:          http://opendocumentfellowship.com/projects/odfpy
+.. _odfpy:          https://joinup.ec.europa.eu/software/odfpy/home
 .. _`David Boddie`: mailto:david@boddie.org.uk
