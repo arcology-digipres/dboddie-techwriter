@@ -7,6 +7,7 @@ from io import StringIO
 import sys
 
 from .document import Document
+from .objects import Matrix
 from .Writers.htmlwriter import HTMLWriter
 
 # Acorn Extended Latin-1 replaces the C1 control range with printable glyphs.
@@ -46,12 +47,26 @@ class _Paragraphs(HTMLParser):
                            if line.strip())
 
 
+class _TextHTMLWriter(HTMLWriter):
+    def write_structure(self, structure):
+        if isinstance(structure, Matrix):
+            for cell in structure.cell_references():
+                try:
+                    value = cell.dereference()
+                except (IndexError, KeyError):
+                    print("Unresolved table cell at %x" % structure.location, file=sys.stderr)
+                    continue
+                self.write_structure(value)
+        else:
+            super().write_structure(structure)
+
+
 def extract_text(path):
     """Return the document text in reading order as recovered by the reader."""
     document = Document(path)
     try:
         html = StringIO()
-        HTMLWriter(document).write_body(html)
+        _TextHTMLWriter(document).write_body(html)
     finally:
         document.close()
     paragraphs = _Paragraphs()

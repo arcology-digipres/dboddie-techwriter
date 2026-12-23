@@ -131,6 +131,31 @@ class Document:
             self.close()
             raise
     
+    def _detect_version_8_layout(self):
+        # A document structure's metadata starts with its child count and
+        # the 0x09 marker. Test the root at both offset conventions before
+        # interpreting text or references elsewhere in the document.
+        root_area = self.structures["main table"][4]
+        for pair in self.structures["areas"][root_area].table:
+            if not isinstance(pair, ValidPair):
+                continue
+            self.input_file.seek(pair.start)
+            count, identifier = struct.unpack("<HH", self.input_file.read(4))
+            style = self.structures["styles"].get(identifier)
+            if not count or style is None or style.type != Style.Document:
+                continue
+            expected = struct.pack("<HB", count, 9)
+            matches = []
+            for early, offset in ((False, pair.offset), (True, pair.offset + 2 * count)):
+                if offset + len(expected) > pair.finish - pair.start:
+                    continue
+                self.input_file.seek(pair.start + offset)
+                if self.input_file.read(len(expected)) == expected:
+                    matches.append(early)
+            if len(matches) == 1:
+                return matches[0]
+        return True
+
     def dereference(self, table, table_position, unknown = 0):
     
         start = self.structures["main table"][table]
@@ -178,6 +203,8 @@ class Document:
             area = self.read_area(start, finish, structure)
             self.structures["areas"][start] = area
         
+        self.early_v8_layout = self.version == 8 and self._detect_version_8_layout()
+
         # Ensure that all the styles are dereferenced.
         for style in self.styles:
             style.definition = style.definition.dereference()
@@ -195,7 +222,7 @@ class Document:
     
         # References index the header table, including slots that are empty
         # or point to the same area as a neighbouring slot.
-        reference_header = 0xa8 if self.version == 4 else 0xc0
+        reference_header = 0xa8 if self.version in (4, 5) else 0xc0
         self.input_file.seek(reference_header)
         reference_area, _ = self.read_word()
         if not reference_header < reference_area < self.length:
@@ -315,7 +342,7 @@ class Document:
             
             length = self._read_bytes(3)
             # Older versions store a single byte here before the text body.
-            language_size = 1 if self.version in (4, 8) else 2
+            language_size = 1 if self.version in (4, 5) or self.early_v8_layout else 2
             self._read_bytes(language_size)
             length = self.read_word(length + "\x00")
             data_start = 14 + language_size
@@ -489,10 +516,10 @@ class Document:
             style = self.structures["styles"][identifier]
             name, others = style.name, style.others
             
-            # Version 8's stored offset budgets four bytes per child,
+            # Early version 8 budgets four bytes per child,
             # even though the records contain three 16-bit fields.
             children = word & 0xffff
-            if self.version == 8:
+            if self.early_v8_layout:
                 offset += 2 * children
             if not 16 <= offset <= finish - start:
                 raise ValueError("Invalid structure metadata offset")
@@ -502,7 +529,7 @@ class Document:
             definition = StructureClass(style, metadata, start)
             if metadata:
                 pieces = self.read_word(metadata[:2] + "\x00\x00")
-                if self.version == 4:
+                if self.version in (4, 5):
                     # This version stores two 16-bit fields per child, and
                     # the first reference begins at byte 14 of the header.
                     inline_data = data[14:16] + inline_data
@@ -560,6 +587,8 @@ class Document:
         data = ""
         first, bytes = self.read_word()
         data += bytes
+        if not start + 0x8c <= first <= finish:
+            raise ValueError("Invalid reference directory extent")
         addresses = [first]
         previous_valid = False
         document_block = None
@@ -568,7 +597,7 @@ class Document:
         
             word, bytes = self.read_word()
             data += bytes
-            if start <= word <= finish:
+            if addresses[-1] < word <= finish:
                 addresses.append(word)
                 previous_valid = True
             else:
@@ -589,38 +618,31 @@ class Document:
         # a length word and is followed by address-length pairs, where the
         # length for each address is the length of the data it refers to.
         
-        # We could use the length word to check that the addresses in this
-        # table are consistent with the data they refer to but, for now, we'll
-        # just assume that they're all valid.
-        
-        # The last address in the list should be the extent of the file.
-        
+        # Each reference block is bounded by the next address in the
+        # directory. A damaged trailing block need not hide a valid root.
         document_candidates = {}
-        for address in addresses[:-1]:
-        
+        for address, end in zip(addresses, addresses[1:]):
+            if end - address < 4:
+                print("Truncated reference block at %x" % address)
+                continue
             self.input_file.seek(address, 0)
-            data = ""
-            length, bytes = self.read_word()
-            data += bytes
-            
+            length, _ = self.read_word()
+            if length % 8 or length > end - address - 4:
+                print("Invalid reference block length at %x" % address)
+                continue
+
             found = []
-            missing = []
             
             for i in range(0, length, 8):
             
-                location, bytes = self.read_word()
-                data += bytes
-                data_length, bytes = self.read_word()
-                data += bytes
+                location, _ = self.read_word()
+                data_length, _ = self.read_word()
                 if data_length == 0:
                     continue
                 
                 if location in self.objects and data_length == self.objects[location].extent:
                     found.append(location)
-                else:
-                    missing.append(location)
             
-            position = self.input_file.tell()
             if found:
                 area.references.append(found)
             
@@ -646,7 +668,6 @@ class Document:
         
         position = top - 1
         styles = {}
-        number = 0
         name = ""
         while position > 0:
         
@@ -681,10 +702,15 @@ class Document:
             position -= 7
             
             if data[position] == "\x00":
-            
-                # The beginning of the table (assuming that only 255 styles
-                # can be defined).
-                number = ord(data[position-1:position])
+                # Early stationery can contain an unnamed style between
+                # named styles. Its delimiter has the same value as the
+                # table terminator, but its header references a style area.
+                if self.version in (4, 5) and position >= 6:
+                    table = ord(data[position-2])
+                    offsets = self.structures["main table"]
+                    if (data[position-6] == "\x00" and ord(data[position-5]) in Style.types
+                            and 0 < table < len(offsets) and offsets[table] is not None):
+                        continue
                 break
         
         return styles

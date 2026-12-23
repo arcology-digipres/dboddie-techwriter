@@ -163,7 +163,11 @@ class Text(Object):
                 ### In the Petschek document, the effect may be defined as the
                 # entry[1] element of the table in the area at 0x7da2 (offset
                 # 6 in the main table).
-                style_data = Reference(self.document, 6, entry[1], 0).dereference()
+                try:
+                    style_data = self.document.dereference(6, entry[1])
+                except (IndexError, KeyError):
+                    print("Unresolved inline style at %x" % self.location)
+                    style_data = None
                 if isinstance(style_data, StyleData):
                     styles.append(Effect(self.text[offset:offset + length], style_data))
                 else:
@@ -179,7 +183,10 @@ class Text(Object):
             
             else:
                 if table[1] == 2:
-                    styles.append(Reference(self.document, table[1], entry[1], 0).dereference())
+                    try:
+                        styles.append(self.document.dereference(table[1], entry[1]))
+                    except (IndexError, KeyError):
+                        print("Unresolved inline object at %x" % self.location)
                 elif table[0] == 3:
                     # Looks like a page number.
                     print("Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location))
@@ -1004,6 +1011,14 @@ class Matrix(Structure):
                 self.objects.append(row)
                 row = []
     
+    def cell_references(self):
+        """Yield cells in stored order, including tables with sparse rows."""
+        raw = self.inline_style_data + self.text
+        start = 32 if self.document.version in (4, 5) or self.document.early_v8_layout else 31
+        for i in range(start, len(raw) - 5, 32):
+            table, entry, qualifier = struct.unpack("<HHH", raw[i:i+6].encode("latin-1"))
+            yield Reference(self.document, table, entry, qualifier)
+
     def __iter__(self):
     
         return StructureIterator(self, (0, 0))

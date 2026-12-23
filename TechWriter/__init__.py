@@ -22,4 +22,4 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 __all__ = ["document", "objects"]
-__version__ = "0.22.1"
+__version__ = "0.22.2"

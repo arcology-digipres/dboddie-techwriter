@@ -8,7 +8,7 @@ setup(
     author       = "David Boddie",
     author_email = "david@boddie.org.uk",
     url          = "http://www.boddie.org.uk/david/Projects/Python/TechWriter",
-    version      = "0.22.1",
+    version      = "0.22.2",
     python_requires = ">=3.9",
     license      = "GPL-3.0-or-later",
     entry_points = {"console_scripts": ["tw2text=TechWriter.plaintext:main"]},
