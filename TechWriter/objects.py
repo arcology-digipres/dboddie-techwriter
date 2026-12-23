@@ -993,8 +993,8 @@ class Matrix(Structure):
         self.objects = []
         row = []
         # Start at offset 0x1f and decode the references that occur every 32
-        # bytes.
-        for i in range(31, len(self.inline_style_data), 32):
+        # bytes. A short tail may contain padding, not another reference.
+        for i in range(31, len(self.inline_style_data) - 5, 32):
             table = self.read_half_word(self.inline_style_data[i:i+2])
             table_position = self.read_half_word(self.inline_style_data[i+2:i+4])
             unknown = self.read_half_word(self.inline_style_data[i+4:i+6])

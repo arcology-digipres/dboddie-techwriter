@@ -125,6 +125,7 @@ class Document:
         
         # Read and parse the file.
         try:
+            self.version, _ = self.read_word()
             self.read()
         except BaseException:
             self.close()
@@ -132,7 +133,7 @@ class Document:
     
     def dereference(self, table, table_position, unknown = 0):
     
-        start, discard = self.structures["main table"][table]
+        start = self.structures["main table"][table]
         area = self.structures["areas"][start]
         obj = area.read_entry(table_position)
         
@@ -155,8 +156,7 @@ class Document:
     def read(self):
     
         self.read_main_table()
-        addresses = self.structures["main table"]
-        addresses.sort()
+        addresses = self.structures["area offsets"]
         
         # Read the part before the first area.
         start, discard = addresses[0]
@@ -193,22 +193,28 @@ class Document:
     
     def read_main_table(self):
     
-        addresses = []
-        valid1 = (0x20, 0x24, 0x28, 0x2c)
-        valid2 = (0x30, 0x34, 0x38, 0x3c,
-                  0x40, 0x44, 0x48, 0x58, 0xc0)
-        
-        for address in valid1 + valid2:
-        
-            self.input_file.seek(address, 0)
-            pos = self.input_file.tell()
-            
-            word, text = self.read_word()
-            if word != 0 and word <= self.length:
-                addresses.append((word, address in valid2))
-        
-        self.structures["main table"] = addresses
-    
+        # References index the header table, including slots that are empty
+        # or point to the same area as a neighbouring slot.
+        reference_header = 0xa8 if self.version == 4 else 0xc0
+        self.input_file.seek(reference_header)
+        reference_area, _ = self.read_word()
+        if not reference_header < reference_area < self.length:
+            raise ValueError("Invalid reference area offset")
+
+        table = []
+        areas = {}
+        for slot, offset in enumerate(range(0x20, 0x5c, 4)):
+            self.input_file.seek(offset)
+            word, _ = self.read_word()
+            if offset in (0x4c, 0x50, 0x54) or not 0x5c <= word < reference_area:
+                table.append(None)
+                continue
+            table.append(word)
+            areas[word] = areas.get(word, False) or slot >= 4
+
+        self.structures["main table"] = table
+        self.structures["area offsets"] = sorted(areas.items()) + [(reference_area, True)]
+
     def read_area(self, start, finish, contains_structures = False):
     
         area = Area(self, start, finish, contains_structures)
@@ -308,12 +314,11 @@ class Document:
                 name, others = style.name, style.others
             
             length = self._read_bytes(3)
-            content_id = self._read_bytes(2)
-            
+            # Older versions store a single byte here before the text body.
+            language_size = 1 if self.version in (4, 8) else 2
+            self._read_bytes(language_size)
             length = self.read_word(length + "\x00")
-            content_id = self.read_word(content_id + "\x00\x00")
-            
-            data_start = 16
+            data_start = 14 + language_size
             
             # Read the data between the start of the data and the offset.
             # If the length is less than the total data available, it means
@@ -484,56 +489,34 @@ class Document:
             style = self.structures["styles"][identifier]
             name, others = style.name, style.others
             
-            data_start = 16
-            
-            # Read the data between the start of the data and the offset.
-            # The first part of the data is a series of references to
-            # information via areas stored in the main table.
-            
-            inline_length = max(0, offset - data_start)
-            if inline_length > 0:
-            
-                inline_data = self._read_bytes(inline_length)
-            
-            # Read the metadata after the offset.
+            # Version 8's stored offset budgets four bytes per child,
+            # even though the records contain three 16-bit fields.
+            children = word & 0xffff
+            if self.version == 8:
+                offset += 2 * children
+            if not 16 <= offset <= finish - start:
+                raise ValueError("Invalid structure metadata offset")
+            inline_data = self._read_bytes(offset - 16)
             metadata = self._read_bytes(finish - start - offset)
-            
             StructureClass = ObjectFactory(structure_type)
             definition = StructureClass(style, metadata, start)
-            
             if metadata:
-            
-                # The first half word appears to be the number of structures.
                 pieces = self.read_word(metadata[:2] + "\x00\x00")
-                
-                # Work backwards from the end of the inline data to retrieve references to
-                # structures. Each three bytes (possibly three pairs of bytes) refers to a
-                # structure: the first is the number of an entry in the main table which is
-                # used to obtain the address of an area, the second is the number of an
-                # entry in the area's table, and the third has an unknown purpose.
-                
-                objects = []
-                i = len(inline_data)
-                while pieces > 0:
-                    i -= 2
-                    unknown = self.read_word(inline_data[i:i+2] + "\x00\x00")
-                    i -= 2
-                    table_position = self.read_word(inline_data[i:i+2] + "\x00\x00")
-                    i -= 2
-                    table = self.read_word(inline_data[i:i+2] + "\x00\x00")
-                    objects.append(self.dereference(table, table_position, unknown))
-                    pieces -= 1
-                
-                objects.reverse()
-                for obj in objects:
-                    definition.add_object(obj)
-            
-            else:
-            
-                # Some documents (such as the Alfven document) contain structures
-                # without metadata.
-                pass
-        
+                if self.version == 4:
+                    # This version stores two 16-bit fields per child, and
+                    # the first reference begins at byte 14 of the header.
+                    inline_data = data[14:16] + inline_data
+                    record = "<HH"
+                else:
+                    record = "<HHH"
+                size = struct.calcsize(record)
+                if pieces * size > len(inline_data):
+                    raise ValueError("Incomplete structure references")
+                if pieces:
+                    references = inline_data[-pieces * size:].encode("latin-1")
+                    for values in struct.iter_unpack(record, references):
+                        definition.add_object(self.dereference(*values))
+
         elif data[8:12] == "Draw":
         
             # Draw file
@@ -612,6 +595,7 @@ class Document:
         
         # The last address in the list should be the extent of the file.
         
+        document_candidates = {}
         for address in addresses[:-1]:
         
             self.input_file.seek(address, 0)
@@ -640,14 +624,18 @@ class Document:
             if found:
                 area.references.append(found)
             
-            if address == document_block:
-            
-                structures = [self.structures["structures"][found_addr] for found_addr in found]
-                documents = [structure for structure in structures if isinstance(structure, objects.Document)]
-                
-                if len(documents) != 0:
-                    self.document_structure = documents[-1]
-        
+            documents = {location: self.objects[location] for location in found
+                         if isinstance(self.objects[location], objects.Document)}
+            document_candidates.update(documents)
+            if address == document_block and documents:
+                self.document_structure = list(documents.values())[-1]
+
+        # Some versions have extra separators before the final address.
+        # Length-checked references can still identify a unique document root.
+        if not hasattr(self, "document_structure"):
+            if len(document_candidates) != 1:
+                raise ValueError("Could not identify the document root")
+            self.document_structure = next(iter(document_candidates.values()))
         area.read_contents()
         return area
     
