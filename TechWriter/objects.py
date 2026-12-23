@@ -32,11 +32,11 @@ class Object:
     
     def read_word(self, text):
     
-        return struct.unpack("<I", text[:4])[0]
+        return struct.unpack("<I", text[:4].encode("latin-1"))[0]
 
     def read_half_word(self, text):
     
-        return struct.unpack("<H", text[:4])[0]
+        return struct.unpack("<H", text[:4].encode("latin-1"))[0]
 
 class StyleType:
 
@@ -182,9 +182,9 @@ class Text(Object):
                     styles.append(Reference(self.document, table[1], entry[1], 0).dereference())
                 elif table[0] == 3:
                     # Looks like a page number.
-                    print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
+                    print("Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location))
                 else:
-                    print "Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location)
+                    print("Unknown style type (%x) at offset %x in structure at %x" % (table[1], i + 7, self.location))
                 
                 styles.append(BaseText(self.text[offset:offset + length]))
             
@@ -352,7 +352,7 @@ class Maths(Object):
                 
                 else:
                     # Unsupported command
-                    print "Command %x unknown at %x (offset %x)" % (char_type, self.location, i)
+                    print("Command %x unknown at %x (offset %x)" % (char_type, self.location, i))
                     self.commands.append(None)
                     i, args = self._parse(i + 4, 2)
                     text += args
@@ -927,7 +927,7 @@ class StructureIterator:
         self.position = position
         self.previous = None
     
-    def next(self):
+    def __next__(self):
     
         self.previous = self.position
         item, self.position = self.structure.__next__(self.position)

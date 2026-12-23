@@ -39,11 +39,11 @@ from TechWriter.text import *
 class OOObject:
 
     charmap = {
-        0x91: u"'",
-        0x94: unichr(8220),
-        0x95: unichr(8221),
-        0x97: unichr(8212),
-        0xfb: unichr(8706)
+        0x91: "'",
+        0x94: chr(8220),
+        0x95: chr(8221),
+        0x97: chr(8212),
+        0xfb: chr(8706)
         }
     
     def __init__(self, writer):
@@ -58,9 +58,9 @@ class OOObject:
             if ord(char) in self.charmap:
                 new_text.append(self.charmap[ord(char)])
             else:
-                new_text.append(unicode(char, self.writer.encoding))
+                new_text.append(char.encode("latin-1").decode(self.writer.encoding))
         
-        return u"".join(new_text)
+        return "".join(new_text)
 
 
 class OOTextWriter(OOObject):
@@ -94,91 +94,91 @@ class MathMLElement(odf.math.Element):
                                   **attributes)
 
 def CN(text):
-    element = MathMLElement(u"cn")
+    element = MathMLElement("cn")
     element.addText(text)
     return element
 
 def CI(text):
-    element = MathMLElement(u"ci")
+    element = MathMLElement("ci")
     element.addText(text)
     return element
 
 def CSYMBOL(text):
-    element = MathMLElement(u"csymbol")
+    element = MathMLElement("csymbol")
     element.addText(text)
     return element
 
 def MN(text):
-    element = MathMLElement(u"mn")
+    element = MathMLElement("mn")
     element.addText(text)
     return element
 
 def MI(text, style = None):
     attributes = {}
     if style:
-        attributes[(odf.namespaces.MATHNS, u"mathvariant")] = style
+        attributes[(odf.namespaces.MATHNS, "mathvariant")] = style
     
-    element = MathMLElement(u"mi", attributes = attributes)
+    element = MathMLElement("mi", attributes = attributes)
     element.addText(text)
     return element
 
 def MO(text):
-    element = MathMLElement(u"mo")
+    element = MathMLElement("mo")
     element.addText(text)
     return element
 
 def MTEXT(text, style = None):
     attributes = {}
     if style:
-        attributes[(odf.namespaces.MATHNS, u"mathvariant")] = style
+        attributes[(odf.namespaces.MATHNS, "mathvariant")] = style
     
-    element = MathMLElement(u"mtext", attributes = attributes)
+    element = MathMLElement("mtext", attributes = attributes)
     element.addText(text)
     return element
 
 odf.grammar.allows_text += (
-    (odf.namespaces.MATHNS, u"cn"),
-    (odf.namespaces.MATHNS, u"ci"),
-    (odf.namespaces.MATHNS, u"csymbol"),
-    (odf.namespaces.MATHNS, u"mn"),
-    (odf.namespaces.MATHNS, u"mi"),
-    (odf.namespaces.MATHNS, u"mo"),
-    (odf.namespaces.MATHNS, u"mtext")
+    (odf.namespaces.MATHNS, "cn"),
+    (odf.namespaces.MATHNS, "ci"),
+    (odf.namespaces.MATHNS, "csymbol"),
+    (odf.namespaces.MATHNS, "mn"),
+    (odf.namespaces.MATHNS, "mi"),
+    (odf.namespaces.MATHNS, "mo"),
+    (odf.namespaces.MATHNS, "mtext")
     )
 
 
 class OOMathsWriter(OOObject):
 
     charmap = {
-        0x40: unichr(183),
-        0x91: u"(-+)",
-        0x96: unichr(8734),
-        0xa7: unichr(167),
-        0xac: unichr(8801),
-        0xae: MathMLElement(u"approx"), # unichr(8773),
-        0xc6: unichr(8804),
-        0xc9: unichr(8747),
-        0xd7: unichr(215),
-        0xdb: unichr(8711),
-        0xe1: unichr(732),
-        0xee: unichr(8594),
-        0xfb: unichr(8706)
+        0x40: chr(183),
+        0x91: "(-+)",
+        0x96: chr(8734),
+        0xa7: chr(167),
+        0xac: chr(8801),
+        0xae: MathMLElement("approx"), # unichr(8773),
+        0xc6: chr(8804),
+        0xc9: chr(8747),
+        0xd7: chr(215),
+        0xdb: chr(8711),
+        0xe1: chr(732),
+        0xee: chr(8594),
+        0xfb: chr(8706)
         }
     
     greek = {
-        "A": unichr(913), "B": unichr(914), "C": unichr(915), "D": unichr(916),
-        "E": unichr(917), "Z": unichr(918), "H": unichr(919), "": unichr(920),
-        "I": unichr(921), "K": unichr(922), "L": unichr(923), "M": unichr(924),
-        "N": unichr(925), "X": unichr(926), "O": unichr(927), "P": unichr(928),
-        "R": unichr(929), "S": unichr(931), "T": unichr(932), "": unichr(933),
-        "V": unichr(934), "F": unichr(935), "Y": unichr(936), "W": unichr(937),
-        "a": unichr(945), "b": unichr(946), "c": unichr(947), "d": unichr(948),
-        "e": unichr(949), "z": unichr(950), "g": unichr(951), "h": unichr(952),
-        "i": unichr(953), "k": unichr(954), "l": unichr(955), "m": unichr(956),
-        "n": unichr(957), "x": unichr(958), "o": unichr(959), "p": unichr(960),
-        "r": unichr(961), "": unichr(962), "s": unichr(963), "t": unichr(964),
-        "": unichr(965), "f": unichr(966), "v": unichr(967), "y": unichr(968),
-        "w": unichr(969)
+        "A": chr(913), "B": chr(914), "C": chr(915), "D": chr(916),
+        "E": chr(917), "Z": chr(918), "H": chr(919), "": chr(920),
+        "I": chr(921), "K": chr(922), "L": chr(923), "M": chr(924),
+        "N": chr(925), "X": chr(926), "O": chr(927), "P": chr(928),
+        "R": chr(929), "S": chr(931), "T": chr(932), "": chr(933),
+        "V": chr(934), "F": chr(935), "Y": chr(936), "W": chr(937),
+        "a": chr(945), "b": chr(946), "c": chr(947), "d": chr(948),
+        "e": chr(949), "z": chr(950), "g": chr(951), "h": chr(952),
+        "i": chr(953), "k": chr(954), "l": chr(955), "m": chr(956),
+        "n": chr(957), "x": chr(958), "o": chr(959), "p": chr(960),
+        "r": chr(961), "": chr(962), "s": chr(963), "t": chr(964),
+        "": chr(965), "f": chr(966), "v": chr(967), "y": chr(968),
+        "w": chr(969)
     }
     
     mathphys_greek = {
@@ -204,29 +204,29 @@ class OOMathsWriter(OOObject):
     
     def decode(self, text):
     
-        new_text = u""
+        new_text = ""
         for c in str(text):
-            new_text += self.charmap.get(ord(c), unicode(c, self.writer.encoding))
+            new_text += self.charmap.get(ord(c), str(c, self.writer.encoding))
         return new_text
     
     def markup(self, text, mathphys = False):
     
         text = text.replace("\r", "\n").replace("\0", "")
         new_text = []
-        current = u""
+        current = ""
         for char in text:
             if mathphys and char in self.greek:
                 if current:
                     new_text.append(current)
                 new_text.append(self.greek[char])
-                current = u""
+                current = ""
             elif ord(char) in self.charmap:
                 if current:
                     new_text.append(current)
                 new_text.append(self.charmap[ord(char)])
-                current = u""
+                current = ""
             else:
-                current += unicode(char, self.writer.encoding)
+                current += char.encode("latin-1").decode(self.writer.encoding)
         
         if current:
             new_text.append(current)
@@ -235,7 +235,7 @@ class OOMathsWriter(OOObject):
     
     def write(self, maths, element):
     
-        mrow = MathMLElement(u"mrow")
+        mrow = MathMLElement("mrow")
         self._write(maths.parse(), mrow)
         element.addElement(mrow)
     
@@ -247,17 +247,17 @@ class OOMathsWriter(OOObject):
                 if isinstance(obj, Italic):
                     for text in self.markup(obj.text):
                         if not isinstance(text, MathMLElement):
-                            text = MI(text, style = u"italic")
+                            text = MI(text, style = "italic")
                         element.addElement(text)
                 elif isinstance(obj, Bold):
                     for text in self.markup(obj.text):
                         if not isinstance(text, MathMLElement):
-                            text = MI(text, style = u"bold")
+                            text = MI(text, style = "bold")
                         element.addElement(text)
                 elif isinstance(obj, MathPhys):
                     for text in self.markup(obj.text, mathphys = True):
                         if not isinstance(text, MathMLElement):
-                            text = MI(text, style = u"italic")
+                            text = MI(text, style = "italic")
                         element.addElement(text)
                 else:
                     for text in self.markup(obj.text):
@@ -268,23 +268,23 @@ class OOMathsWriter(OOObject):
             elif isinstance(obj, MathsObject):
             
                 if isinstance(obj, Sqrt):
-                    msqrt = MathMLElement(u"msqrt")
-                    mrow = MathMLElement(u"mrow")
+                    msqrt = MathMLElement("msqrt")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     msqrt.addElement(mrow)
                     element.addElement(msqrt)
                 
                 elif isinstance(obj, Group):
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     element.addElement(mrow)
                 
                 elif isinstance(obj, Division):
-                    mfrac = MathMLElement(u"mfrac")
-                    mrow = MathMLElement(u"mrow")
+                    mfrac = MathMLElement("mfrac")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     mfrac.addElement(mrow)
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[1:2], mrow)
                     mfrac.addElement(mrow)
                     element.addElement(mfrac)
@@ -294,36 +294,36 @@ class OOMathsWriter(OOObject):
                     element.addElement(mtext)
                 
                 elif isinstance(obj, Subscript):
-                    msub = MathMLElement(u"msub")
-                    mrow = MathMLElement(u"mrow")
+                    msub = MathMLElement("msub")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     msub.addElement(mrow)
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[1:2], mrow)
                     msub.addElement(mrow)
                     element.addElement(msub)
                 
                 elif isinstance(obj, Superscript):
-                    msup = MathMLElement(u"msup")
-                    mrow = MathMLElement(u"mrow")
+                    msup = MathMLElement("msup")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     msup.addElement(mrow)
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[1:2], mrow)
                     msup.addElement(mrow)
                     element.addElement(msup)
                 
                 elif isinstance(obj, SubAndSuperscript):
-                    msub = MathMLElement(u"msub")
-                    msup = MathMLElement(u"msup")
-                    mrow = MathMLElement(u"mrow")
+                    msub = MathMLElement("msub")
+                    msup = MathMLElement("msup")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[:1], mrow)
                     msup.addElement(mrow)
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[1:2], mrow)
                     msup.addElement(mrow)
                     msub.addElement(msup)
-                    mrow = MathMLElement(u"mrow")
+                    mrow = MathMLElement("mrow")
                     self._write(obj.arguments[2:3], mrow)
                     msub.addElement(mrow)
                     element.addElement(msub)
@@ -356,8 +356,8 @@ class OpenDocumentWriter:
         
             writer = self.writers.setdefault(Maths, OOMathsWriter(self))
             paragraph = odf.text.P(stylename = self.styles[structure.style.name])
-            frame = odf.draw.Frame(relwidth = u"scalemin", relheight = u"scalemin",
-                                   anchortype = u"paragraph", stylename = self.styles[u"__equation__"])
+            frame = odf.draw.Frame(relwidth = "scalemin", relheight = "scalemin",
+                                   anchortype = "paragraph", stylename = self.styles["__equation__"])
             obj = odf.draw.Object()
             element = odf.math.Math()
             writer.write(structure, element)
@@ -386,8 +386,8 @@ class OpenDocumentWriter:
                     writer.write(heading, element)
                     self.opendocument.text.addElement(element)
                 else:
-                    print ("Unexpected structure (%s) in place of text "
-                           "heading at %x") % (heading, structure.location)
+                    print(("Unexpected structure (%s) in place of text "
+                           "heading at %x") % (heading, structure.location))
                 
                 # Descend into the structure.
                 self.outline_level += 1
@@ -396,7 +396,7 @@ class OpenDocumentWriter:
                 self.outline_level -= 1
             
             except IndexError:
-                print "Incomplete/empty structure at %x" % structure.location
+                print("Incomplete/empty structure at %x" % structure.location)
         
         elif isinstance(structure, Structure):
         
@@ -414,19 +414,19 @@ class OpenDocumentWriter:
             info = style_data.info()
             
             if style_data.type in self.paragraph_styles:
-                style = odf.style.Style(name = style_data.id(), family = u"paragraph")
+                style = odf.style.Style(name = style_data.id(), family = "paragraph")
             else:
-                style = odf.style.Style(name = style_data.id(), family = u"text")
+                style = odf.style.Style(name = style_data.id(), family = "text")
             
             self.styles[style_data.id()] = style
             
             attributes = {}
             
             if info.get("bold", False) or "Bold" in info.get("font_name", ""):
-                attributes[u"fontweight"] = u"bold"
+                attributes["fontweight"] = "bold"
             
             if info.get("italic", False) or "Italic" in info.get("font_name", ""):
-                attributes[u"fontstyle"] = u"italic"
+                attributes["fontstyle"] = "italic"
             
             style.addElement(odf.style.TextProperties(attributes = attributes))
             if style_data.name == style_data.id():
@@ -434,8 +434,8 @@ class OpenDocumentWriter:
             else:
                 self.opendocument.automaticstyles.addElement(style)
         
-        style = odf.style.Style(name = u"__equation__", family = "graphic")
+        style = odf.style.Style(name = "__equation__", family = "graphic")
         style.addElement(odf.style.GraphicProperties(
-            attributes = {u"wrap": u"none"}))
+            attributes = {"wrap": "none"}))
         self.opendocument.styles.addElement(style)
-        self.styles[u"__equation__"] = style
+        self.styles["__equation__"] = style

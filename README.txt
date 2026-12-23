@@ -123,3 +123,11 @@ The contents of this package are licensed under the GNU General Public License
 .. _Python:         http://www.python.org/
 .. _odfpy:          https://joinup.ec.europa.eu/software/odfpy/home
 .. _`David Boddie`: mailto:david@boddie.org.uk
+
+Python 3 text extraction
+------------------------
+
+Install with ``python3 -m pip install .``, then run
+``tw2text document,d01 > document.txt``. The command emits UTF-8 text and
+sends parser diagnostics to stderr. It follows the document structure
+recovered by the existing reader and uses the Acorn Extended Latin-1 alphabet.

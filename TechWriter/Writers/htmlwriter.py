@@ -193,15 +193,20 @@ class HTMLWriter:
     
         self.styles = {}
         
-        self.output_file = open(output_path, "w")
+        self.output_file = open(output_path, "w", encoding="latin-1")
         self.write_header(styles_name)
-        self.write_structure(self.document.document_structure)
+        self.write_body(self.output_file)
         self.write_footer()
         self.output_file.close()
         
         styles_path = os.path.join(os.path.split(output_path)[0], styles_name)
         
-        self.write_styles(open(styles_path, "w"))
+        with open(styles_path, "w", encoding="latin-1") as styles_file:
+            self.write_styles(styles_file)
+
+    def write_body(self, output_file):
+        self.output_file = output_file
+        self.write_structure(self.document.document_structure)
     
     def write_header(self, styles_name):
     
@@ -231,7 +236,7 @@ class HTMLWriter:
     
         new_text = ""
         for char in text:
-            if char not in string.letters + string.digits:
+            if char not in string.ascii_letters + string.digits:
                 new_text += "_"
             else:
                 new_text += char
@@ -267,15 +272,15 @@ class HTMLWriter:
                         writer.write(heading) + "</p>\n"
                         )
                 else:
-                    print ("Unexpected structure (%s) in place of text "
-                           "heading at %x") % (heading, structure.location)
+                    print(("Unexpected structure (%s) in place of text "
+                           "heading at %x") % (heading, structure.location))
                 
                 # Descend into the structure.
                 for obj in structure.objects[1:]:
                     self.write_structure(obj)
             
             except IndexError:
-                print "Incomplete/empty structure at %x" % structure.location
+                print("Incomplete/empty structure at %x" % structure.location)
         
         elif isinstance(structure, Structure):
         

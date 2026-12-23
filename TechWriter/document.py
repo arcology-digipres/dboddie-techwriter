@@ -24,8 +24,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import struct
 
-import objects
-from objects import *
+from . import objects
+from .objects import *
 
 
 # Internal document objects
@@ -124,7 +124,11 @@ class Document:
         self.objects = {}
         
         # Read and parse the file.
-        self.read()
+        try:
+            self.read()
+        except BaseException:
+            self.close()
+            raise
     
     def dereference(self, table, table_position, unknown = 0):
     
@@ -134,13 +138,19 @@ class Document:
         
         return obj
     
+    def _read_bytes(self, size):
+        # The original reader treats each byte as a single character. Preserve
+        # that representation for offsets and control codes under Python 3.
+        # Python 2 accepts any negative size as a read-to-EOF request.
+        return self.input_file.read(max(-1, size)).decode("latin-1")
+
     def read_word(self, text = None):
     
         if not text:
-            text = self.input_file.read(4)
-            return struct.unpack("<I", text)[0], text
+            text = self._read_bytes(4)
+            return struct.unpack("<I", text.encode("latin-1"))[0], text
         else:
-            return struct.unpack("<I", text[:4])[0]
+            return struct.unpack("<I", text[:4].encode("latin-1"))[0]
     
     def read(self):
     
@@ -151,7 +161,7 @@ class Document:
         # Read the part before the first area.
         start, discard = addresses[0]
         self.structures["styles"] = self.read_styles_list(start)
-        self.styles = self.structures["styles"].values()
+        self.styles = list(self.structures["styles"].values())
         
         # Append the length of the file to the list of area addresses to allow
         # us to read to the end of the file.
@@ -223,7 +233,7 @@ class Document:
         
         if length % 4 != 0:
         
-            data += self.input_file.read(finish - start - 4)
+            data += self._read_bytes(finish - start - 4)
             return []
         
         pairs = []
@@ -275,7 +285,7 @@ class Document:
         # Create targets for this definition in the HTML output.
         
         self.input_file.seek(start, 0)
-        data = self.input_file.read(11)
+        data = self._read_bytes(11)
         
         # The first word is different for different kinds of definitions,
         # though this may just be a coincidence.
@@ -297,8 +307,8 @@ class Document:
             if isinstance(style, Style):
                 name, others = style.name, style.others
             
-            length = self.input_file.read(3)
-            content_id = self.input_file.read(2)
+            length = self._read_bytes(3)
+            content_id = self._read_bytes(2)
             
             length = self.read_word(length + "\x00")
             content_id = self.read_word(content_id + "\x00\x00")
@@ -313,7 +323,7 @@ class Document:
             inline_length = max(0, offset - data_start - length)
             if inline_length > 0:
             
-                inline_style_data = self.input_file.read(inline_length)
+                inline_style_data = self._read_bytes(inline_length)
                 
                 # For some inline style information, the data contains fields of bytes
                 # of the form 3-3-5, where the first three bytes correspond to an
@@ -341,11 +351,11 @@ class Document:
             else:
                 inline_style_data = ""
             
-            text = self.input_file.read(offset - data_start - inline_length)
+            text = self._read_bytes(offset - data_start - inline_length)
             #print repr(data)
             
             # Read the metadata after the offset.
-            metadata = self.input_file.read(finish - start - offset)
+            metadata = self._read_bytes(finish - start - offset)
             
             if metadata:
                 # The first half word appears to be the number of pieces (not
@@ -375,7 +385,7 @@ class Document:
         
             # Style definition
             
-            length = self.input_file.read(1)
+            length = self._read_bytes(1)
             
             length = ord(length)
             
@@ -387,9 +397,9 @@ class Document:
         
         #else:
         #    self.data[(start, start)] = Note("Definition (%x)" % start, 3)
-        #    data += self.input_file.read(offset - 11)
+        #    data += self._read_bytes(offset - 11)
         #    self.data[(start, start + offset)] = data
-        #    self.data[(start + offset, finish)] = self.input_file.read(finish - start - offset)
+        #    self.data[(start + offset, finish)] = self._read_bytes(finish - start - offset)
         #    return
         
         #if offset - data_start != length:
@@ -404,12 +414,12 @@ class Document:
     
     def read_style_definition(self, start, length, offset, finish):
     
-        identifier = self.input_file.read(1)
+        identifier = self._read_bytes(1)
         identifier = ord(identifier)
         data_start = 13
         
         # Read the data between the start of the data and the offset.
-        text = self.input_file.read(offset - data_start)
+        text = self._read_bytes(offset - data_start)
         
         name = text[:length]
         
@@ -426,7 +436,7 @@ class Document:
                 break
         
         # Read the metadata after the offset.
-        metadata = self.input_file.read(finish - start - offset)
+        metadata = self._read_bytes(finish - start - offset)
         
         # Looking at the definitions with the same identifiers and examining
         # an internal data dump for an unrelated document, it appears that
@@ -450,7 +460,7 @@ class Document:
     def read_structure(self, start, offset, finish):
     
         self.input_file.seek(start, 0)
-        data = self.input_file.read(12)
+        data = self._read_bytes(12)
         
         # The first word may refer to an existing structure style, indicating
         # that the data is a document structure (chapter, section, figure, etc.)
@@ -469,7 +479,7 @@ class Document:
             structure_type = ord(data[11])
             
             # Read the rest of the first sixteen bytes.
-            data += self.input_file.read(4)
+            data += self._read_bytes(4)
             
             style = self.structures["styles"][identifier]
             name, others = style.name, style.others
@@ -483,10 +493,10 @@ class Document:
             inline_length = max(0, offset - data_start)
             if inline_length > 0:
             
-                inline_data = self.input_file.read(inline_length)
+                inline_data = self._read_bytes(inline_length)
             
             # Read the metadata after the offset.
-            metadata = self.input_file.read(finish - start - offset)
+            metadata = self._read_bytes(finish - start - offset)
             
             StructureClass = ObjectFactory(structure_type)
             definition = StructureClass(style, metadata, start)
@@ -527,7 +537,7 @@ class Document:
         elif data[8:12] == "Draw":
         
             # Draw file
-            definition = DrawFile(data[8:12] + self.input_file.read(finish - start - 12), start)
+            definition = DrawFile(data[8:12] + self._read_bytes(finish - start - 12), start)
         
         else:
         
@@ -548,7 +558,7 @@ class Document:
     def read_reference_area(self, start, finish):
     
         self.input_file.seek(start, 0)
-        initial_data = self.input_file.read(0x88)
+        initial_data = self._read_bytes(0x88)
         
         # In the initial data, there are a number of measurements that appear
         # to correspond to page size and margins.
@@ -632,10 +642,8 @@ class Document:
             
             if address == document_block:
             
-                structures = map(lambda found_addr:
-                    self.structures["structures"][found_addr], found)
-                documents = filter(lambda structure:
-                    isinstance(structure, objects.Document), structures)
+                structures = [self.structures["structures"][found_addr] for found_addr in found]
+                documents = [structure for structure in structures if isinstance(structure, objects.Document)]
                 
                 if len(documents) != 0:
                     self.document_structure = documents[-1]
@@ -646,7 +654,7 @@ class Document:
     def read_styles_list(self, top):
     
         self.input_file.seek(0, 0)
-        data = self.input_file.read(top)
+        data = self._read_bytes(top)
         
         position = top - 1
         styles = {}
@@ -705,7 +713,7 @@ class Document:
             except AttributeError:
                 return
         
-        print indent * "  ", parent, parent.style.name
+        print(indent * "  ", parent, parent.style.name)
         
         for obj in parent:
         
@@ -719,4 +727,4 @@ class Document:
                         style = obj.style.name
                 else:
                     style = ""
-                print (indent + 1) * "  ", obj, style
+                print((indent + 1) * "  ", obj, style)

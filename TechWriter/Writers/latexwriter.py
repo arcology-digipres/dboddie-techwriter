@@ -84,7 +84,7 @@ class LaTeXTextWriter(LaTeXObject):
     
         LaTeXObject.__init__(self, writer)
         self.charmap = self.text_charmap.copy()
-        for key, value in self.maths_charmap.items():
+        for key, value in list(self.maths_charmap.items()):
             if key not in self.charmap:
                 self.charmap[key] = "$"+value+"$"
     
@@ -147,7 +147,7 @@ class LaTeXMathsWriter(LaTeXObject):
     
         LaTeXObject.__init__(self, writer)
         self.charmap = self.maths_charmap.copy()
-        for key, value in self.text_charmap.items():
+        for key, value in list(self.text_charmap.items()):
             if key not in self.charmap:
                 self.charmap[key] = "\\textrm{"+value+"}"
     
@@ -234,7 +234,7 @@ class LaTeXWriter(LaTeXObject):
     
         self.styles = {}
         
-        self.output_file = open(output_path, "w")
+        self.output_file = open(output_path, "w", encoding="latin-1")
         self.write_header()
         self.write_structure(self.document.document_structure)
         self.write_footer()
@@ -261,7 +261,7 @@ class LaTeXWriter(LaTeXObject):
     
         new_text = ""
         for char in text:
-            if char not in string.letters:
+            if char not in string.ascii_letters:
                 new_text += "_"
             else:
                 new_text += char
@@ -309,15 +309,15 @@ class LaTeXWriter(LaTeXObject):
                     writer.write(heading)
                     self.output_file.write("}\n")
                 else:
-                    print ("Unexpected structure (%s) in place of text "
-                           "heading at %x") % (heading, structure.location)
+                    print(("Unexpected structure (%s) in place of text "
+                           "heading at %x") % (heading, structure.location))
                 
                 # Descend into the structure.
                 for obj in structure.objects[1:]:
                     self.write_structure(obj, level + 1, inline)
             
             except IndexError:
-                print "Incomplete/empty structure at %x" % structure.location
+                print("Incomplete/empty structure at %x" % structure.location)
         
         elif isinstance(structure, Structure):
         

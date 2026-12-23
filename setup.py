@@ -1,8 +1,6 @@
 #! /usr/bin/env python
 
-from distutils.core import setup
-
-import TechWriter
+from setuptools import setup
 
 setup(
     name         = "TechWriter",
@@ -10,9 +8,12 @@ setup(
     author       = "David Boddie",
     author_email = "david@boddie.org.uk",
     url          = "http://www.boddie.org.uk/david/Projects/Python/TechWriter",
-    version      = TechWriter.__version__,
+    version      = "0.22.1",
+    python_requires = ">=3.9",
+    license      = "GPL-3.0-or-later",
+    entry_points = {"console_scripts": ["tw2text=TechWriter.plaintext:main"]},
     packages     = ["TechWriter",
-                    "TechWriter/Writers"],
+                    "TechWriter.Writers"],
     scripts      = ["Tools/tw2latex.py",
                     "Tools/tw2html.py",
                     "Tools/tw2odt.py"]
